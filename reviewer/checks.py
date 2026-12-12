@@ -6,15 +6,52 @@ fix. Severity "error" sends the work back (max 2 retries); "warning" is reported
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
+from functools import cache
+from pathlib import Path
 
-from shared.schemas import Issue, ProjectState
+from library.schema import Board, Module, load_all, load_board
+from shared.schemas import BomLine, Issue, PartChoice, ProjectState
 
-# Uno pins that can be shared by many parts on the same net.
-SHARED_RAILS = {"5V", "3V3", "3.3V", "VIN", "GND", "AREF", "IOREF"}
+BOARD: Board = load_board()
+
+# Board pins that can be shared by many parts on the same net. The board file lists the
+# power/ground header labels; the extra names are other Uno header labels we accept.
+SHARED_RAILS = {"3.3V", "VIN", "AREF", "IOREF"} | set(BOARD.pins.power) | set(BOARD.pins.ground)
 # On the Uno R3 the SDA/SCL header pins are the same signals as A4/A5.
-PIN_ALIASES = {"SDA": "A4", "SCL": "A5"}
-UNO_SIGNAL_PINS = {f"D{i}" for i in range(14)} | {f"A{i}" for i in range(6)}
+PIN_ALIASES = {"SDA": BOARD.pins.i2c_sda, "SCL": BOARD.pins.i2c_scl}
+UNO_SIGNAL_PINS = set(BOARD.pins.digital) | set(BOARD.pins.analog)
+
+# BOM line for the board itself (no wiring rows of its own). Fixtures use U1.
+BOARD_REF = "U1"
+BOARD_ROLE = "microcontroller board"
+
+# Module pin functions that module_pins_wired does not require (bus wiring not modelled yet).
+UNWIRED_FUNCTIONS = {"spi", "uart", "onewire"}
+
+LIBS_FILE = Path(__file__).resolve().parents[1] / "fixtures" / "arduino-libs.txt"
+
+
+@cache
+def _modules() -> dict[str, Module]:
+    return load_all()
+
+
+def _pinned_libraries() -> set[str]:
+    """'Name@version' lines of fixtures/arduino-libs.txt (comments and blanks skipped)."""
+    lines = (line.strip() for line in LIBS_FILE.read_text().splitlines())
+    return {line for line in lines if line[:1] not in ("", "#")}
+
+
+def _is_board(line: BomLine) -> bool:
+    return line.ref == BOARD_REF or line.role == BOARD_ROLE
+
+
+def _choice_for(line: BomLine, choices: list[PartChoice]) -> PartChoice | None:
+    """The part choice behind a BOM line, matched by role; None if absent or ambiguous."""
+    matches = [c for c in choices if c.role == line.role]
+    return matches[0] if len(matches) == 1 else None
 
 
 def _norm_pin(pin: str) -> str:
@@ -71,7 +108,7 @@ def parts_valid(state: ProjectState) -> list[Issue]:
                 )
             )
 
-    # TODO: every module_id exists in library/modules/.
+    # every module_id exists in library/modules/: see parts_in_library.
     # TODO: logic voltage of each module is compatible with the Uno's 5V I/O.
     # TODO: total pin count fits the Uno.
     return issues
@@ -137,8 +174,8 @@ def wiring_valid(state: ProjectState) -> list[Issue]:
                 )
             )
 
-    # TODO: every part has power and ground; I2C parts on A4/A5; analog signals on A0-A5;
-    # TODO: PWM signals on PWM-capable pins; 3.3V parts not driven by 5V logic.
+    # Power/ground: parts_powered. Pin capability: pins_capable.
+    # TODO: 3.3V parts not driven by 5V logic (needs cited logic_voltage values).
     return issues
 
 
@@ -174,5 +211,229 @@ def firmware_valid(state: ProjectState) -> list[Issue]:
                 message="Sketch was not compiled in this run.",
             )
         )
-    # TODO: pins used in the sketch match the wiring table; every library is pinned.
+    # Sketch pins vs wiring: sketch_matches_wiring. Library pins: libraries_pinned.
     return issues
+
+
+def parts_in_library(state: ProjectState) -> list[Issue]:
+    """Ideator -> Builder handoff: every chosen module exists in library/modules/."""
+    modules = _modules()
+    return [
+        Issue(
+            check="parts_in_library",
+            team="ideator",
+            ref=p.module_id,
+            message=f"{p.name!r} uses module_id {p.module_id!r}, which is not in the library.",
+        )
+        for p in state.ideator.part_choices
+        if p.module_id not in modules
+    ]
+
+
+def parts_powered(state: ProjectState) -> list[Issue]:
+    """Every BOM part (except the board) has a power wire and a ground wire."""
+    signals: dict[str, set[str]] = defaultdict(set)
+    for w in state.builder.wiring:
+        signals[w.part_ref].add(w.signal)
+    issues: list[Issue] = []
+    for line in state.builder.bom:
+        if _is_board(line):
+            continue
+        missing = [s for s in ("power", "ground") if s not in signals[line.ref]]
+        if missing:
+            issues.append(
+                Issue(
+                    check="parts_powered",
+                    team="builder",
+                    ref=line.ref,
+                    message=f"{line.ref} ({line.role}) has no {' or '.join(missing)} wire.",
+                )
+            )
+    return issues
+
+
+def pins_capable(state: ProjectState) -> list[Issue]:
+    """Signals sit on board pins that can carry them (I2C, analog, PWM)."""
+    pins = BOARD.pins
+    allowed = {
+        "i2c_sda": {pins.i2c_sda},
+        "i2c_scl": {pins.i2c_scl},
+        "analog": set(pins.analog),
+        "pwm": set(pins.pwm),
+    }
+    issues: list[Issue] = []
+    for w in state.builder.wiring:
+        ok = allowed.get(w.signal)
+        if ok is None or _norm_pin(w.board_pin) in ok:
+            continue
+        issues.append(
+            Issue(
+                check="pins_capable",
+                team="builder",
+                ref=w.board_pin,
+                message=(
+                    f"{w.part_ref}.{w.part_pin} is a {w.signal} signal on {w.board_pin}; "
+                    f"{BOARD.name} supports it only on {', '.join(sorted(ok))}."
+                ),
+            )
+        )
+    return issues
+
+
+def module_pins_wired(state: ProjectState) -> list[Issue]:
+    """Every library module pin (except spi/uart/onewire) has a wiring row.
+
+    BOM lines are mapped to part choices by role; lines that don't map to exactly one
+    part choice with a library module are skipped.
+    """
+    modules = _modules()
+    wired = {(w.part_ref, w.part_pin.strip().upper()) for w in state.builder.wiring}
+    issues: list[Issue] = []
+    for line in state.builder.bom:
+        choice = _choice_for(line, state.ideator.part_choices)
+        module = modules.get(choice.module_id) if choice else None
+        if module is None:
+            continue
+        for pin in module.pinout:
+            if pin.function in UNWIRED_FUNCTIONS:
+                continue
+            if (line.ref, pin.pin.strip().upper()) not in wired:
+                issues.append(
+                    Issue(
+                        check="module_pins_wired",
+                        team="builder",
+                        ref=line.ref,
+                        message=(
+                            f"{line.ref} ({module.id}) pin {pin.pin} ({pin.function}) "
+                            "has no wiring row."
+                        ),
+                    )
+                )
+    return issues
+
+
+def libraries_pinned(state: ProjectState) -> list[Issue]:
+    """Every firmware library is pinned in fixtures/arduino-libs.txt (CI installs those)."""
+    fw = state.builder.firmware
+    if fw is None:
+        return []
+    pinned = _pinned_libraries()
+    return [
+        Issue(
+            check="libraries_pinned",
+            team="builder",
+            ref=lib,
+            message=f"Library {lib!r} is not pinned in fixtures/arduino-libs.txt.",
+        )
+        for lib in fw.libraries
+        if lib not in pinned
+    ]
+
+
+def _logic_voltage_unverified(module: Module) -> bool:
+    """TODO, or a cited value that still says part of it is unverified."""
+    lv = module.logic_voltage
+    return lv == "TODO" or "unverified" in lv.lower()
+
+
+def logic_voltage_unverified(state: ProjectState) -> list[Issue]:
+    """One warning listing chosen modules whose logic voltage is TODO or unverified."""
+    modules = _modules()
+    todo = sorted(
+        {
+            p.module_id
+            for p in state.ideator.part_choices
+            if p.module_id in modules and _logic_voltage_unverified(modules[p.module_id])
+        }
+    )
+    if not todo:
+        return []
+    return [
+        Issue(
+            check="logic_voltage_unverified",
+            team="builder",
+            severity="warning",
+            message=(
+                f"Logic voltage not verified for: {', '.join(todo)}. "
+                f"Check each is safe with {BOARD.name} 5V I/O."
+            ),
+        )
+    ]
+
+
+# Pin constants in a sketch. Only names containing "PIN" count, so values like
+# `SCREEN_WIDTH = 128` or `OLED_ADDRESS = 0x3C` are ignored. Matches:
+#   const uint8_t BUZZER_PIN = 8;   const int LED_PIN = A0;   #define BUZZER_PIN 8
+# I2C (Wire) pins are not declared this way, so they are ignored automatically.
+_PIN_CONST = re.compile(
+    r"^\s*(?:const\s+(?:\w+\s+)+?(?P<n1>\w*PIN\w*)\s*=\s*(?P<v1>[Aa]?\d+)\s*;"
+    r"|#define\s+(?P<n2>\w*PIN\w*)\s+\(?(?P<v2>[Aa]?\d+)\)?\s*(?://.*)?$)",
+    re.MULTILINE,
+)
+
+
+def _sketch_pins(sketch: str) -> list[tuple[str, str]]:
+    """(constant name, board pin) pairs; bare numbers become D-pins (8 -> D8)."""
+    found = []
+    for m in _PIN_CONST.finditer(sketch):
+        name = m.group("n1") or m.group("n2")
+        value = (m.group("v1") or m.group("v2")).upper()
+        found.append((name, value if value.startswith("A") else f"D{value}"))
+    return found
+
+
+def sketch_matches_wiring(state: ProjectState) -> list[Issue]:
+    """Warn for each sketch pin constant that no wiring row uses. Warning for now."""
+    fw = state.builder.firmware
+    if fw is None:
+        return []
+    wired = {_norm_pin(w.board_pin) for w in state.builder.wiring}
+    return [
+        Issue(
+            check="sketch_matches_wiring",
+            team="builder",
+            severity="warning",
+            ref=pin,
+            message=f"Sketch sets {name} = {pin}, but no wiring row uses {pin}.",
+        )
+        for name, pin in _sketch_pins(fw.sketch)
+        if pin not in wired
+    ]
+
+
+# ---- PCB side of the BOM (LCSC). Warnings only: missing data is not a wiring mistake,
+# so it must not burn Builder retries. One warning per check, listing the BOM refs.
+
+
+def _refs_warning(check: str, refs: list[str], message: str) -> list[Issue]:
+    if not refs:
+        return []
+    return [
+        Issue(
+            check=check,
+            team="builder",
+            severity="warning",
+            ref=refs[0] if len(refs) == 1 else None,
+            message=f"{message}: {', '.join(refs)}.",
+        )
+    ]
+
+
+def lcsc_unknown(state: ProjectState) -> list[Issue]:
+    """BOM lines whose PCB-side chip has no LCSC part number yet (C_TODO)."""
+    refs = [b.ref for b in state.builder.bom if b.pcb.lcsc == "C_TODO"]
+    return _refs_warning("lcsc_unknown", refs, "No LCSC part number (C_TODO) for")
+
+
+def price_missing(state: ProjectState) -> list[Issue]:
+    """Lines with an LCSC number but no unit price (C_TODO lines are lcsc_unknown's)."""
+    refs = [
+        b.ref for b in state.builder.bom if b.pcb.lcsc != "C_TODO" and b.pcb.unit_price_usd is None
+    ]
+    return _refs_warning("price_missing", refs, "No LCSC price for")
+
+
+def out_of_stock(state: ProjectState) -> list[Issue]:
+    """Lines whose known LCSC stock is below the quantity needed (0 included)."""
+    refs = [b.ref for b in state.builder.bom if b.pcb.stock is not None and b.pcb.stock < b.qty]
+    return _refs_warning("out_of_stock", refs, "Not enough LCSC stock for")
