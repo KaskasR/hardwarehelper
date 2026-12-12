@@ -1,0 +1,20 @@
+# Changelog
+
+Add new lines under **Unreleased** (don't edit other lines; avoids merge conflicts).
+
+## Unreleased
+
+## v0.1.0 — 2026-12-12
+
+- Repo scaffold: uv project (Python 3.12), shared schemas with section ownership
+  (`apply_result`), uAgents transport messages, env-based config with dev name suffixes.
+- Five team folders (concierge, questioner, ideator, builder, reviewer), each with a pure
+  `core.py` returning fixture data and a thin uAgent wrapper; Concierge speaks the Agent
+  Chat Protocol (mailbox, published manifest).
+- Reviewer checks: duplicate I2C addresses, pin used twice, unknown pins/refs, sketch
+  structure; other checks stubbed with TODOs.
+- `pipeline.py` runs the full flow in-process with the 2-retry rule.
+- Fixtures `temp_oled` and `plant_alarm` with Uno sketches that compile.
+- Parts library format plus SSD1306 and SHT31 entries (unverified fields left TODO).
+- CI (ruff, pytest, pipeline smoke test, arduino-cli compile), CODEOWNERS, PR template,
+  Dockerfile and deploy notes.
