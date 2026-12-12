@@ -38,3 +38,13 @@ def test_render_empty_state():
 )
 def test_clean_prompt(raw, expected):
     assert core.clean_prompt(raw) == expected
+
+
+def test_banner_reflects_live_spec():
+    from shared.schemas import Spec, apply_result
+
+    state = core.new_project("temperature display", project_id="p")
+    assert "Demo data for everything" in core.render_package(state)
+    spec = Spec(summary="s", power="USB", source="LLM")
+    state = apply_result(state, "questioner", {"spec": spec})
+    assert "Demo data for parts, wiring and firmware" in core.render_package(state)

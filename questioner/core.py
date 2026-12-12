@@ -67,7 +67,12 @@ Hard constraints:
 - The board is always an Arduino Uno (5V logic). Do not suggest other boards.
 - Describe inputs and outputs by function (e.g. "temperature sensor", "128x64 OLED display"),
   never by part number, brand or price. Another agent picks the parts.
-- Keep it small: the simplest device that does what the user asked.
+- Do not choose part types or technologies either (e.g. active vs passive buzzer,
+  resistive vs capacitive sensor, LCD vs OLED unless the user named it). That is the
+  parts agent's job; assumptions are about behaviour and use, not components.
+- Keep it small: the simplest device that does what the user asked. Do not add
+  inputs, outputs or features the user did not ask for (another agent suggests extras).
+- Requirements must not contradict each other.
 - Requirements must be concrete and testable (e.g. "update the reading every second").
 - When the user leaves something open, pick a sensible default and record it as an
   assumption with a reason. Only put something in open_questions if no sensible default
