@@ -3,21 +3,23 @@ name: Active buzzer module
 category: actuator
 ref_prefix: BZ
 breakout:
-  name: "Active buzzer module"
-  buy_link: TODO
+  name: "Iduino SE047 Easy Active Buzzer Sound Module"
+  buy_link: TODO  # no listing found; the manual is hosted by Conrad (item 1616249)
 chip: TODO
 lcsc: C_TODO  # C_TODO: no vendor names the buzzer part. Checked 2026-12-12: Seeed Grove Buzzer 107020000 (active, but 4-pin, schematic gives no MPN), DFRobot DFR0032 (passive), Keyestudio KS0018 / Iduino SE047 (no parts named). 5V 12mm active buzzer candidates: C2891352, C1122355, C781860 (all Extended)
 jlcpcb_class: TODO
 arduino_library: null  # driven with digitalWrite(), no library
 interface: digital
 i2c_addresses: []
-logic_voltage: TODO
-pinout:  # TODO: verify names and order against the module silkscreen (names taken from the plant_alarm fixture)
+logic_voltage: "5V operating voltage (Iduino SE047 manual, https://asset.conrad.com/media10/add/160267/c1/-/en/001616249ML01/upute-za-rukovanje-1616249-iduino-se047-zujalozvucni-modul-aktivan-1-st.pdf)"
+pinout:  # SE047 manual pin table: IN (digital signal input), VCC, GND; "I/O" kept for the plant_alarm fixture; physical header order not given
   - {pin: VCC, function: power}
   - {pin: GND, function: ground}
   - {pin: I/O, function: digital}
 gotchas:
-  - text: "Some modules are active-low (beep when I/O is LOW); check the module before writing firmware. (unverified)"
+  - text: "The SE047 sounds when its input is HIGH, which is what the firmware below assumes."
+    source: "Iduino SE047 manual, https://asset.conrad.com/media10/add/160267/c1/-/en/001616249ML01/upute-za-rukovanje-1616249-iduino-se047-zujalozvucni-modul-aktivan-1-st.pdf ('This module can make sounds by your HIGH signal')"
+  - text: "Other buzzer modules (e.g. ones with a PNP driver) are active-low and would beep when the pin is LOW; check before substituting. (unverified)"
     source: "(unverified)"
 datasheet:
   path: TODO
@@ -25,7 +27,7 @@ datasheet:
 key_specs:
   - {name: rated_voltage, value: TODO, unit: V, page: null}
   - {name: rated_current, value: TODO, unit: mA, page: null}
-firmware:  # plain digitalWrite(); assumes active-high, see gotchas (unverified)
+firmware:  # plain digitalWrite(); active-high per the SE047 manual (see gotchas)
   setup: |
     pinMode({PIN_I_O}, OUTPUT);
     digitalWrite({PIN_I_O}, LOW);
