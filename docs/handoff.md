@@ -12,6 +12,25 @@ reading the last 5 entries. Keep entries short and concrete.
 
 -->
 
+## 2026-12-12 · KaskasR (with Claude Code) · kasra/questioner-llm
+**Changed:** Questioner builds the Spec + assumptions with the ASI:One LLM
+(`questioner/llm.py`, stdlib HTTP, `response_format` json_schema, strict). `core.py` stays
+pure: `build_messages` (Reviewer feedback included on retries), `SPEC_SCHEMA`,
+`parse_response` (source="LLM"). Bad replies are retried once, then `LLMError`.
+No `ASI1_API_KEY` → fixture fallback, so tests/CI stay offline. `pipeline.py` now calls
+`questioner.llm.run`. Root `conftest.py` blanks `ASI1_API_KEY` in every test (no paid calls).
+Concierge runs the pipeline off the event loop and replies with a friendly error on failure.
+**Broken / known issues:**
+- Only the spec is real; Ideator/Builder still return the keyword-matched fixture, so an
+  unrelated prompt gets a real spec with temp_oled parts.
+- No multi-turn clarifying questions yet: unclear points land in `open_questions`
+  (a Reviewer warning) instead of being asked.
+- Endpoint verified with a fake key (clean 401); live call with a real key: see PR.
+**Next:**
+- A: multi-turn questions in the Concierge (ask open_questions, wait for the answer);
+  Ideator picking from library/.
+- B: library entries are now the bottleneck for a real Ideator.
+
 ## 2026-12-12 · KaskasR (with Claude Code) · kasra/concierge-live
 **Changed:** Concierge verified live end to end: Agentverse "Chat with Agent" → mailbox →
 `concierge-dev-kasra` on a laptop → full fixture package back in the chat. Added

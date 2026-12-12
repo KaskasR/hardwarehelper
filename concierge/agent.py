@@ -15,6 +15,8 @@ TODO(owner A): replace the in-process call with Task/Result messages to the team
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from datetime import UTC, datetime
 
 from uagents import Agent, Context, Protocol
@@ -29,6 +31,8 @@ import pipeline
 from concierge import core
 from shared.config import agent_settings
 
+log = logging.getLogger(__name__)
+
 
 def reply_text(prompt: str) -> str:
     """What the Concierge says back for one user message."""
@@ -39,6 +43,11 @@ def reply_text(prompt: str) -> str:
         state = pipeline.run(prompt)
     except pipeline.PipelineFailed as exc:
         return f"Sorry, the design did not pass review: {exc}"
+    except Exception as exc:  # never crash the chat handler; tell the user instead
+        log.exception("pipeline error")
+        return (
+            f"Sorry, something went wrong while designing that ({type(exc).__name__}). Try again."
+        )
     return core.render_package(state)
 
 
@@ -64,7 +73,9 @@ def build_agent() -> Agent:
             sender,
             ChatMessage(
                 timestamp=datetime.now(UTC),
-                content=[TextContent(type="text", text=reply_text(prompt))],
+                content=[
+                    TextContent(type="text", text=await asyncio.to_thread(reply_text, prompt))
+                ],
             ),
         )
 
