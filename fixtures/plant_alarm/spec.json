@@ -5,7 +5,7 @@
     "power": "USB 5V",
     "inputs": ["soil moisture sensor (analog)"],
     "outputs": ["buzzer"],
-    "requirements": ["Check moisture every few seconds", "Beep while the soil is below the dry threshold"],
+    "requirements": ["Check moisture every few seconds", "Beep while the soil is too dry"],
     "open_questions": [],
     "source": "FIXTURE"
   },

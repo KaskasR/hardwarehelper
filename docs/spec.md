@@ -35,7 +35,7 @@ how to wire them, or how to write the firmware.
 |---|---|---|
 | Concierge | chat message → package | Agent Chat Protocol, mailbox, interactive cards; per-sender conversation state; calls the four teams by `Task`/`Result` messages (`CONCIERGE_MODE=agents`) |
 | Questioner | prompt (+ answers) → `Spec`, assumptions, open questions with options, alarm threshold | ASI:One LLM, strict JSON schema; never invents part types or levels |
-| Ideator | spec → part choices (with reasons and alternatives), feature ideas, uncovered items | ASI:One LLM restricted to the curated parts library; checks I2C address clashes |
+| Ideator | spec → part choices (with reasons and alternatives), feature ideas, uncovered items | ASI:One LLM restricted to the curated parts library (I2C address clashes are checked by the Reviewer, `reviewer/checks.py`) |
 | Builder | parts → BOM, datasheet facts, wiring, firmware, quote | Library + Uno board file → BOM/wiring; generated sketch compiled with arduino-cli; LCSC Open API for price/stock |
 | Reviewer | state after each stage → issues | Plain code, 16 checks: pins used twice, I2C clashes, pin capability, power/ground per module, sketch vs wiring, pinned libraries, missing LCSC data, uncovered items. Errors go back to the owning team (max 2 retries) |
 
@@ -67,7 +67,7 @@ how to wire them, or how to write the firmware.
 | Prompt | Shows |
 |---|---|
 | *temperature display with an OLED* | two I2C parts on one bus, Adafruit libraries, compiled sketch |
-| *humidity monitor that beeps above 70%* | the user's level becomes the firmware threshold |
+| *humidity monitor that beeps above 70%* | the user's level becomes the firmware threshold (needs `ASI1_API_KEY`; without it the Questioner uses demo data and the sketch starts in calibration mode) |
 | *an alarm* | follow-up questions as an interactive card |
 | *night light that turns on when it's dark* | photoresistor + LED from the library |
 | *a robot car* | honest "not covered by the parts library yet" |
