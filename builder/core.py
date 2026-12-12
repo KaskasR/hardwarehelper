@@ -71,7 +71,9 @@ def run(state: ProjectState, feedback: list[Issue]) -> dict[str, Any]:
         bom = build_bom(choices, modules, board)
         datasheets = build_datasheets(bom, choices, modules)
         wiring = assign_wiring(bom, choices, modules, board)
-        firmware = generate_firmware(bom, wiring, choices, modules)
+        spec = state.questioner.spec
+        threshold = spec.threshold if spec else None
+        firmware = generate_firmware(bom, wiring, choices, modules, threshold=threshold)
     else:
         bom_data = load_json(fid, "bom.json")
         bom = [BomLine.model_validate(b) for b in bom_data["bom"]]

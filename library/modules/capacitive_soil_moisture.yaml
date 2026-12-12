@@ -32,4 +32,10 @@ key_specs:  # wiki has no page numbers; values are in logic_voltage/gotchas with
   - {name: output_voltage_range, value: TODO, unit: V, page: null}
 firmware:  # plain analogRead(), 10-bit raw value; mapping to moisture needs calibration (see gotchas)
   readings:
-    - {name: moisture, label: Moisture, expr: "analogRead({PIN_AOUT})", unit: raw, decimals: 0}
+    - name: moisture
+      label: Moisture
+      expr: "analogRead({PIN_AOUT})"
+      unit: raw
+      decimals: 0
+      # from the calibration gotcha above (DFRobot SEN0193 wiki, https://wiki.dfrobot.com/sen0193/docs/18037)
+      calibrate: "Note the reading with the probe in dry air and in water up to the marked line, then pick a value between them (higher = drier)."

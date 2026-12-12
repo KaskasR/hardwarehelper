@@ -482,3 +482,48 @@ def uncovered_items(state: ProjectState) -> list[Issue]:
             message=f"The parts library can't cover yet: {', '.join(items)}.",
         )
     ]
+
+
+def threshold_missing(state: ProjectState) -> list[Issue]:
+    """Warn when a sensor drives an actuator but the spec has no usable alarm threshold.
+
+    Mirrors builder/firmware.py: the trigger is the reading named by spec.threshold.reading
+    (else the first sensor reading), and the threshold counts only if its unit matches.
+    Without one the Builder generates calibration mode, so this is a warning for the
+    Questioner (ask the user), never a retry.
+    """
+    spec = state.questioner.spec
+    modules = _modules()
+    chosen = [modules[c.module_id] for c in state.ideator.part_choices if c.module_id in modules]
+    fw = [m.firmware for m in chosen if m.firmware is not None]
+    readings = [r for f in fw for r in f.readings]
+    if not readings or not any(f.alarm_on or f.alarm_off for f in fw):
+        return []
+    threshold = spec.threshold if spec else None
+    if threshold is None:
+        trigger = readings[0]
+        problem = "no alarm threshold was given"
+    else:
+        named = [r for r in readings if threshold.reading in (None, r.name)]
+        trigger = named[0] if named else readings[0]
+        if not named:
+            problem = f"the threshold names a reading {threshold.reading!r} the design lacks"
+        elif threshold.unit.strip().lower() != trigger.unit.strip().lower():
+            problem = (
+                f"the threshold's unit ({threshold.unit}) isn't the reading's ({trigger.unit})"
+            )
+        else:
+            return []
+    return [
+        Issue(
+            check="threshold_missing",
+            team="questioner",
+            severity="warning",
+            ref=trigger.name,
+            message=(
+                f"The alarm is driven by {trigger.label} ({trigger.unit}) but {problem}; the "
+                "sketch starts in calibration mode (alarm off) until the user sets THRESHOLD. "
+                f"Ask the user for the alarm level (in {trigger.unit} units)."
+            ),
+        )
+    ]
