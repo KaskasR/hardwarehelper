@@ -5,6 +5,8 @@ Add new lines under **Unreleased** (don't edit other lines; avoids merge conflic
 ## Unreleased
 
 - Library: SHT31 and SSD1306 carry page-cited datasheet specs.
+- Reviewer: warnings for BOM lines with no LCSC number, no price, or not enough stock.
+- Reviewer: library-aware checks (parts in library, power/ground, pin capability, module pins wired, pinned libraries) plus logic-voltage and sketch-vs-wiring warnings.
 - Library: Uno board pin file, soil-moisture and buzzer modules, typed pin functions.
 - Builder compiles firmware with arduino-cli (`builder/compile.py`), called from the Builder agent.
 - Questioner builds the spec with the ASI:One LLM (fixture fallback without a key).
