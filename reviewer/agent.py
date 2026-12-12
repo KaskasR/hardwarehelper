@@ -8,11 +8,13 @@ Tasks from anyone but the Concierge are ignored (builder/allowlist.py).
 
 from __future__ import annotations
 
+import logging
+
 from uagents import Agent, Context
 
 from builder.allowlist import SenderPolicy, sender_policy
 from reviewer import core
-from shared import messages
+from shared import messages, schemas
 from shared.config import agent_settings
 
 
@@ -31,12 +33,32 @@ def build_agent(policy: SenderPolicy | None = None) -> Agent:
         if not policy.accepts(sender):
             ctx.logger.warning(policy.rejection_message(sender))
             return
-        state, _ = messages.decode_task(msg)
-        issues = core.review(msg.team, state)
-        ctx.logger.info(f"review of {msg.team} for {state.project_id}: {len(issues)} issue(s)")
-        await ctx.send(sender, messages.make_issue(state.project_id, msg.team, issues))
+        await ctx.send(sender, review_safely(msg, ctx.logger))
 
     return agent
+
+
+def review_safely(msg: messages.Task, log: logging.Logger) -> messages.Issue:
+    """Review one handoff and build the reply. Never raises; fails closed.
+
+    If the review itself fails (bad payload, a check raising), log it and reply with one
+    error, so the stage is not passed unchecked and the Concierge hears back at once
+    instead of waiting out its timeout.
+    """
+    try:
+        state, _ = messages.decode_task(msg)
+        issues = core.review(msg.team, state)
+        log.info(f"review of {msg.team} for {state.project_id}: {len(issues)} issue(s)")
+    except Exception as exc:  # noqa: BLE001 (any failure must still produce a reply)
+        log.exception(f"review of {msg.team} for {msg.project_id} failed")
+        issues = [
+            schemas.Issue(
+                check="review_failed",
+                team="reviewer",
+                message=f"The Reviewer could not check this stage ({type(exc).__name__}).",
+            )
+        ]
+    return messages.make_issue(msg.project_id, msg.team, issues)
 
 
 if __name__ == "__main__":
