@@ -13,8 +13,18 @@ from uagents import Agent, Context
 
 from builder import core
 from builder.compile import compile_firmware
+from builder.lcsc import enrich_bom, priced_count
 from shared import messages
 from shared.config import agent_settings
+from shared.schemas import Quote
+
+
+def with_lcsc_credit(quote: Quote, priced: int) -> Quote:
+    """LCSC's API terms ask us to credit them when their data is shown."""
+    if not priced:
+        return quote
+    notes = " ".join(n for n in (quote.notes, "Pricing and stock: LCSC.") if n)
+    return quote.model_copy(update={"notes": notes})
 
 
 def build_agent() -> Agent:
@@ -28,6 +38,10 @@ def build_agent() -> Agent:
         updates = core.run(state, feedback)
         updates["firmware"] = await asyncio.to_thread(compile_firmware, updates["firmware"])
         ctx.logger.info(f"compile status: {updates['firmware'].compile_status}")
+        updates["bom"] = await asyncio.to_thread(enrich_bom, updates["bom"])
+        priced = priced_count(updates["bom"])
+        ctx.logger.info(f"lcsc: {priced}/{len(updates['bom'])} lines priced")
+        updates["quote"] = with_lcsc_credit(core.make_quote(updates["bom"]), priced)
         await ctx.send(sender, messages.make_result(state.project_id, core.TEAM, updates))
 
     return agent
