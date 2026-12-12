@@ -80,19 +80,17 @@ def test_code_fenced_reply_is_accepted():
     assert len(llm.run(_state(), [], complete=fake)["part_choices"]) == 2
 
 
-def test_uncovered_items_become_a_note():
-    fake = FakeLLM(_reply(uncovered=["soil moisture sensor"]))
-    ideas = llm.run(_state(), [], complete=fake)["feature_ideas"]
-    assert len(ideas) == 3
-    assert ideas[-1].title == core.UNCOVERED_TITLE
-    assert ideas[-1].extra_parts == ["soil moisture sensor"]
-    assert "soil moisture sensor" in ideas[-1].description
+def test_uncovered_items_go_to_their_own_field():
+    fake = FakeLLM(_reply(uncovered=["soil moisture sensor", "soil moisture sensor"]))
+    state = apply_result(_state(), core.TEAM, llm.run(_state(), [], complete=fake))
+    assert state.ideator.uncovered == ["soil moisture sensor"]  # deduped
+    assert len(state.ideator.feature_ideas) == 2  # no fake idea added
 
 
 def test_no_parts_is_allowed_only_when_uncovered():
     updates = core.parse_response(_reply(part_choices=[], uncovered=["buzzer"]), MODULES)
     assert updates["part_choices"] == []
-    assert updates["feature_ideas"][-1].extra_parts == ["buzzer"]
+    assert updates["uncovered"] == ["buzzer"]
 
 
 def test_unsuitable_choice_is_dropped_and_reported():
@@ -100,7 +98,7 @@ def test_unsuitable_choice_is_dropped_and_reported():
     reply = _reply(part_choices=[PART_SHT, alarm], uncovered=["audible alarm"])
     updates = core.parse_response(reply, MODULES)
     assert [p.module_id for p in updates["part_choices"]] == ["sht31"]
-    assert updates["feature_ideas"][-1].extra_parts == ["audible alarm"]
+    assert updates["uncovered"] == ["audible alarm"]
 
 
 def test_bad_reply_is_retried_once():

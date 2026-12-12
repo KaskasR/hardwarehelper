@@ -4,6 +4,7 @@ Add new lines under **Unreleased** (don't edit other lines; avoids merge conflic
 
 ## Unreleased
 
+- Ideator writes uncovered spec items to `ideator.uncovered` and uses the shared ASI:One client.
 - Ideator picks parts from the parts library with the ASI:One LLM (fixture fallback without a key).
 - Builder: BOM, datasheet facts and wiring are built from the parts library and Uno board file.
 - Reviewer: warnings for BOM lines with no LCSC number, no price, or not enough stock.
