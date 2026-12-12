@@ -125,3 +125,34 @@ def test_open_question_schema_has_options():
     item = core.SPEC_SCHEMA["properties"]["open_questions"]["items"]
     assert item["additionalProperties"] is False
     assert set(item["required"]) == {"question", "options"}
+
+
+def test_threshold_given():
+    t = {"given": True, "value": 70, "unit": "%RH", "direction": "above", "reading": "humidity"}
+    spec = core.parse_response(json.dumps({**GOOD, "threshold": t}))["spec"]
+    assert spec.threshold.value == 70 and spec.threshold.unit == "%RH"
+    assert spec.threshold.direction == "above" and spec.threshold.reading == "humidity"
+
+
+@pytest.mark.parametrize(
+    "t",
+    [
+        {"given": False, "value": 0, "unit": "x", "direction": "above", "reading": ""},
+        None,
+    ],
+)
+def test_threshold_not_given_is_none(t):
+    reply = {**GOOD, "threshold": t} if t is not None else GOOD
+    assert core.parse_response(json.dumps(reply))["spec"].threshold is None
+
+
+def test_threshold_blank_reading_becomes_none():
+    t = {"given": True, "value": 18, "unit": "C", "direction": "below", "reading": " "}
+    assert (
+        core.parse_response(json.dumps({**GOOD, "threshold": t}))["spec"].threshold.reading is None
+    )
+
+
+def test_threshold_schema_is_strict():
+    t = core.SPEC_SCHEMA["properties"]["threshold"]
+    assert t["additionalProperties"] is False and set(t["required"]) == set(t["properties"])
