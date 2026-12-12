@@ -27,6 +27,9 @@ CHECKS_AFTER: dict[str, tuple[Check, ...]] = {
         checks.libraries_pinned,
         checks.logic_voltage_unverified,
         checks.sketch_matches_wiring,
+        checks.lcsc_unknown,
+        checks.price_missing,
+        checks.out_of_stock,
     ),
 }
 

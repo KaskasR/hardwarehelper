@@ -12,6 +12,17 @@ reading the last 5 entries. Keep entries short and concrete.
 
 -->
 
+## 2026-12-12 · Andrewwang1003 (with Claude Code) · andrewwang/reviewer-prices
+**Changed:** Three new Reviewer **warnings** after the builder stage (`reviewer/checks.py`,
+registered in `reviewer/core.py`): `lcsc_unknown` (BOM line still `C_TODO`),
+`price_missing` (has a C-number but no `unit_price_usd`; C_TODO lines are left to
+`lcsc_unknown`), `out_of_stock` (known `stock` below `qty`, 0 included). One warning per
+check listing the refs, so missing data never burns Builder retries. Tests in
+`reviewer/tests/test_checks.py`. Stacked on `reviewer-checks` (#7).
+**Broken / known issues:** Every run warns `lcsc_unknown` until library C-numbers are
+filled, and `price_missing` until the LCSC API key is active.
+**Next:** B: fill verified LCSC numbers in `library/` (S1); merge `lcsc-client`.
+
 ## 2026-12-12 · Andrewwang1003 (with Claude Code) · andrewwang/reviewer-checks
 **Changed:** New Reviewer checks. After ideator: `parts_in_library` (error). After builder:
 `parts_powered`, `pins_capable`, `module_pins_wired`, `libraries_pinned` (errors);
