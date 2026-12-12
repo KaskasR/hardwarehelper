@@ -24,3 +24,6 @@ datasheet:
 key_specs:
   - {name: supply_voltage_range, value: TODO, unit: V, page: null}
   - {name: output_voltage_range, value: TODO, unit: V, page: null}
+firmware:  # plain analogRead(), 10-bit raw value; mapping to moisture needs calibration (see gotchas)
+  readings:
+    - {name: moisture, label: Moisture, expr: "analogRead({PIN_AOUT})", unit: raw, decimals: 0}

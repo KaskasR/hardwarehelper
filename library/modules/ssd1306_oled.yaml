@@ -41,3 +41,28 @@ key_specs:
   - {name: supply_voltage_range, value: "1.65-3.3 (VDD, logic)", unit: V, page: 48}  # Table 12-1; panel VCC is 7-15V (same table)
   - {name: i2c_max_clock, value: "400 (derived: tcycle min 2.5 us)", unit: kHz, page: 54}  # Table 13-6
   - {name: operating_current, value: "IDD 50 typ / 150 max (chip logic only; VDD=2.8V, VCC=12V, display all ON, contrast FFh); panel ICC 430 typ / 780 max", unit: uA, page: 48}  # Table 12-1; module total current not stated
+firmware:  # API: Adafruit SSD1306 2.5.18 Adafruit_SSD1306.h lines 136-155 (I2C constructor, begin, display, clearDisplay); text calls from Adafruit GFX Library 2.0.1 src/Adafruit_GFX.h lines 143-219
+  includes: [Wire.h, Adafruit_GFX.h, Adafruit_SSD1306.h]
+  globals: |
+    Adafruit_SSD1306 {OBJ}_display(128, 64, &Wire, -1);  // 128x64: begin() mallocs a 1 KB frame buffer
+    bool {OBJ}_ok = false;  // begin() failed -> no buffer, so never draw
+  setup: |
+    {OBJ}_ok = {OBJ}_display.begin(SSD1306_SWITCHCAPVCC, {I2C_ADDRESS});
+    if (!{OBJ}_ok) {
+      Serial.println(F("{REF}: SSD1306 not found"));
+    } else {
+      {OBJ}_display.setTextColor(SSD1306_WHITE);
+      {OBJ}_display.setTextSize(1);
+    }
+  show_begin: |
+    if ({OBJ}_ok) {
+    {OBJ}_display.clearDisplay();
+    {OBJ}_display.setCursor(0, 0);
+  show: |
+    {OBJ}_display.print(F("{LABEL}: "));
+    {OBJ}_display.print({VALUE}, {DECIMALS});
+    {OBJ}_display.print(F(" "));
+    {OBJ}_display.println(F("{UNIT}"));
+  show_end: |
+    {OBJ}_display.display();
+    }

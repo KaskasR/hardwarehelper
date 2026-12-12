@@ -24,7 +24,7 @@ def test_run_builds_from_part_choices(fid):
     b = apply_result(state, core.TEAM, core.run(state, [])).builder
     assert len(b.bom) == 1 + len(choices)
     assert all(x.source == "LIBRARY" for x in [*b.bom, *b.datasheets, *b.wiring])
-    assert b.firmware.source == "FIXTURE" and b.firmware.compile_status == "not_run"
+    assert b.firmware.source == "LIBRARY" and b.firmware.compile_status == "not_run"
     assert b.quote.pcb_parts_total_usd is None
     assert set(b.quote.missing_prices) == {line.ref for line in b.bom}
     assert b.quote.source == "LIBRARY"
