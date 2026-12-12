@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from shared.schemas import Signal
 
@@ -44,9 +44,34 @@ class Gotcha(_M):
     source: str = Field(min_length=1)
 
 
+PinRole = Literal["mosi", "miso", "sck", "cs", "rx", "tx", "data"]
+ROLES_BY_FUNCTION: dict[str, set[str]] = {
+    "spi": {"mosi", "miso", "sck", "cs"},
+    "uart": {"rx", "tx"},  # the MODULE's own RX/TX pin
+    "onewire": {"data"},
+}
+ROLE_REQUIRED = {"spi", "uart"}  # onewire: role optional (data)
+
+
 class Pin(_M):
     pin: str
     function: Signal  # same names as WiringRow.signal, so the Builder can wire by function
+    role: PinRole | None = None  # spi: mosi/miso/sck/cs; uart: rx/tx; onewire: data
+
+    @model_validator(mode="after")
+    def _role_fits_function(self) -> Pin:
+        allowed = ROLES_BY_FUNCTION.get(self.function, set())
+        if self.role is None:
+            if self.function in ROLE_REQUIRED:
+                raise ValueError(
+                    f"pin {self.pin}: {self.function} needs a role ({'/'.join(sorted(allowed))})"
+                )
+        elif self.role not in allowed:
+            want = "/".join(sorted(allowed)) if allowed else "no role"
+            raise ValueError(
+                f"pin {self.pin}: role {self.role!r} doesn't fit {self.function} ({want})"
+            )
+        return self
 
 
 class Datasheet(_M):
@@ -121,6 +146,10 @@ class BoardPins(_M):
     pwm: list[str]
     i2c_sda: str
     i2c_scl: str
+    spi_mosi: str
+    spi_miso: str
+    spi_sck: str
+    spi_ss: str  # hardware SS; kept free when SPI is used (the AVR must stay SPI master)
     serial: list[str]
     power: list[str]
     ground: list[str]
