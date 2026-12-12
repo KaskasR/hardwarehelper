@@ -399,3 +399,41 @@ def sketch_matches_wiring(state: ProjectState) -> list[Issue]:
         for name, pin in _sketch_pins(fw.sketch)
         if pin not in wired
     ]
+
+
+# ---- PCB side of the BOM (LCSC). Warnings only: missing data is not a wiring mistake,
+# so it must not burn Builder retries. One warning per check, listing the BOM refs.
+
+
+def _refs_warning(check: str, refs: list[str], message: str) -> list[Issue]:
+    if not refs:
+        return []
+    return [
+        Issue(
+            check=check,
+            team="builder",
+            severity="warning",
+            ref=refs[0] if len(refs) == 1 else None,
+            message=f"{message}: {', '.join(refs)}.",
+        )
+    ]
+
+
+def lcsc_unknown(state: ProjectState) -> list[Issue]:
+    """BOM lines whose PCB-side chip has no LCSC part number yet (C_TODO)."""
+    refs = [b.ref for b in state.builder.bom if b.pcb.lcsc == "C_TODO"]
+    return _refs_warning("lcsc_unknown", refs, "No LCSC part number (C_TODO) for")
+
+
+def price_missing(state: ProjectState) -> list[Issue]:
+    """Lines with an LCSC number but no unit price (C_TODO lines are lcsc_unknown's)."""
+    refs = [
+        b.ref for b in state.builder.bom if b.pcb.lcsc != "C_TODO" and b.pcb.unit_price_usd is None
+    ]
+    return _refs_warning("price_missing", refs, "No LCSC price for")
+
+
+def out_of_stock(state: ProjectState) -> list[Issue]:
+    """Lines whose known LCSC stock is below the quantity needed (0 included)."""
+    refs = [b.ref for b in state.builder.bom if b.pcb.stock is not None and b.pcb.stock < b.qty]
+    return _refs_warning("out_of_stock", refs, "Not enough LCSC stock for")

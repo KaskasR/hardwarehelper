@@ -367,3 +367,64 @@ def test_logic_voltage_cited_but_unverified_still_warns(monkeypatch):
 def test_logic_voltage_cited_and_verified_no_warning(monkeypatch):
     _with_logic_voltage(monkeypatch, "SYNTHETIC test value, not real data")
     assert checks.logic_voltage_unverified(_buzzer_state(BUZZER_ROWS)) == []
+
+
+# ---- LCSC / price / stock warnings
+
+
+def _pcb_state(*pcbs: PcbPart, qty: int = 1) -> ProjectState:
+    s = ProjectState(project_id="p", prompt="x")
+    bom = [
+        BomLine(
+            ref=f"U{i}",
+            role=f"r{i}",
+            qty=qty,
+            prototype=PrototypePart(breakout_name="b"),
+            pcb=pcb,
+            source="LIBRARY",
+        )
+        for i, pcb in enumerate(pcbs, start=1)
+    ]
+    return apply_result(s, "builder", {"bom": bom})
+
+
+PRICED = PcbPart(chip="c", lcsc="C1", unit_price_usd=1.0, stock=10)
+
+
+def test_price_checks_clean_bom():
+    s = _pcb_state(PRICED, PRICED)
+    assert checks.lcsc_unknown(s) + checks.price_missing(s) + checks.out_of_stock(s) == []
+
+
+def test_lcsc_unknown_lists_refs_as_one_warning():
+    s = _pcb_state(PcbPart(chip="c"), PRICED, PcbPart(chip="c"))
+    issues = checks.lcsc_unknown(s)
+    assert len(issues) == 1
+    assert issues[0].severity == "warning" and issues[0].team == "builder"
+    assert "U1, U3" in issues[0].message
+    assert issues[0].ref is None
+
+
+def test_price_missing_skips_c_todo_lines():
+    s = _pcb_state(PcbPart(chip="c"), PcbPart(chip="c", lcsc="C2"))
+    issues = checks.price_missing(s)
+    assert [i.ref for i in issues] == ["U2"]
+    assert issues[0].severity == "warning"
+
+
+def test_out_of_stock_zero_and_below_qty():
+    s = _pcb_state(
+        PcbPart(chip="c", lcsc="C1", unit_price_usd=1.0, stock=0),
+        PcbPart(chip="c", lcsc="C2", unit_price_usd=1.0, stock=1),
+        PcbPart(chip="c", lcsc="C3", unit_price_usd=1.0, stock=None),
+        PcbPart(chip="c", lcsc="C4", unit_price_usd=1.0, stock=5),
+        qty=2,
+    )
+    issues = checks.out_of_stock(s)
+    assert len(issues) == 1 and "U1, U2" in issues[0].message
+    assert issues[0].severity == "warning"
+
+
+def test_price_checks_run_after_builder():
+    names = {c.__name__ for c in reviewer_core.CHECKS_AFTER["builder"]}
+    assert {"lcsc_unknown", "price_missing", "out_of_stock"} <= names
