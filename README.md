@@ -13,13 +13,19 @@ that made them.
 
 ## Agents
 
-| Agent | Role | Address | Agentverse |
+**Talk to it:** message the Concierge on ASI:One / Agentverse (Chat with Agent), e.g.
+*"temperature display with an OLED"*. It's the only agent users talk to; it calls the
+other four. Agents run on the team's machine, so they answer while it's online.
+
+| Agent | Name | Role | Address |
 |---|---|---|---|
-| Concierge | Chat Protocol front door; holds project state | TBD | TBD |
-| Questioner | Clarifying questions → spec | TBD | TBD |
-| Ideator | Picks parts from the curated library, suggests features | TBD | TBD |
-| Builder | Prices, datasheets, wiring, firmware, compile | TBD | TBD |
-| Reviewer | Plain-code checks at every handoff | TBD | TBD |
+| **Concierge** | `concierge-dev-kasra` | Chat Protocol front door; asks follow-ups, coordinates the teams | `agent1qdzfju0sapzjzs7jfxy828hmdl8lnk8k4y9vu0vlsfy2lmcu499yys9xc9k` |
+| Questioner | `questioner-dev-kasra` | Clarifying questions → spec | `agent1q2a2na50lw5mgzzhn364nuwpxlxygln7nhsw6kw0jflw4vx6k937w3t2scx` |
+| Ideator | `ideator-dev-kasra` | Picks parts from the curated library, suggests features | `agent1qfgty7m47n9s2hv6e6qan5sa6r4zgfsynlwfsmj7908jd29sdgl7shqgm6f` |
+| Builder | `builder-dev-kasra` | BOM, datasheets, wiring, firmware, compile | `agent1qgrz8dqnshvetlg7zmvkz5tcq7fjn0fr9y8e6fcxaxyvzsv8n73d2vxgt05` |
+| Reviewer | `reviewer-dev-kasra` | Plain-code checks at every handoff | `agent1qv6v9w7kqsxvyt0hc8xgjrgd5sjyuf8p26xks6r6s6qu823p9jyassggqrh` |
+
+Concierge on Agentverse: TBD (profile link).
 
 ## Setup
 
