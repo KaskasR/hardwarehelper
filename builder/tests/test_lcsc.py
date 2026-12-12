@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import urllib.error
 import urllib.parse
 
 import pytest
@@ -203,3 +204,119 @@ def test_quote_credit_only_when_priced(creds):
     assert quote.missing_prices == ["U2"]
     plain = make_quote([_line("U2", "C_TODO")])
     assert with_lcsc_credit(plain, 0) == plain
+
+
+def test_lookup_sends_deterministic_signed_request(creds):
+    fetch = ok_fetch()
+    lcsc.lookup(SYNTHETIC_C, fetch=fetch, now=lambda: 1524662065.9, nonce=lambda: "n" * 16)
+    assert len(fetch.urls) == 1
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(fetch.urls[0]).query)
+    raw = f"key={SYNTHETIC_KEY}&nonce={'n' * 16}&secret={SYNTHETIC_SECRET}&timestamp=1524662065"
+    assert q == {
+        "key": [SYNTHETIC_KEY],
+        "nonce": ["n" * 16],
+        "timestamp": ["1524662065"],  # whole Unix seconds
+        "signature": [hashlib.sha1(raw.encode()).hexdigest()],
+        "currency": ["USD"],
+    }
+    assert SYNTHETIC_SECRET not in fetch.urls[0]
+
+
+def test_lookup_passes_timeout(creds):
+    seen = []
+
+    def fetch(url, timeout):
+        seen.append(timeout)
+        return json.dumps(SYNTHETIC_RESPONSE).encode()
+
+    lcsc.lookup(SYNTHETIC_C, fetch=fetch)
+    assert seen == [lcsc.TIMEOUT_S] and 0 < lcsc.TIMEOUT_S <= 30
+
+
+def test_unexpected_fetch_exception_returns_none_and_is_not_cached(creds):
+    assert lcsc.lookup(SYNTHETIC_C, fetch=Recorder(exc=RuntimeError("boom"))) is None
+    fetch = ok_fetch()
+    assert lcsc.lookup(SYNTHETIC_C, fetch=fetch) is not None
+    assert len(fetch.urls) == 1
+
+
+@pytest.mark.parametrize("body", [None, 42, b"\xff\xfe", b""])
+def test_non_json_or_non_bytes_body_returns_none(creds, body):
+    assert lcsc.lookup(SYNTHETIC_C, fetch=Recorder(body=body)) is None
+
+
+@pytest.mark.parametrize(
+    "tiers",
+    [
+        [{"min_qty": 1, "price": "0.75"}],
+        [{"min_qty": 1, "price": True}],
+        [{"min_qty": 1, "price": -1}],
+        [{"min_qty": "1", "price": 0.75}],
+        [{"price": 0.75}],
+        "not a list",
+    ],
+)
+def test_bad_price_tiers_give_no_price(creds, tiers):
+    payload = json.loads(json.dumps(SYNTHETIC_RESPONSE))
+    payload["result"]["prices"] = tiers
+    got = lcsc.lookup(SYNTHETIC_C, fetch=ok_fetch(payload))
+    assert got == lcsc.PartPrice(unit_price_usd=None, stock=4321)
+
+
+def test_infinite_price_is_rejected(creds):
+    body = (
+        b'{"success": true, "result": {"number": "C1234567", "quantity": 1,'
+        b' "prices": [{"min_qty": 1, "price": Infinity}]}}'
+    )
+    assert lcsc.lookup(SYNTHETIC_C, fetch=Recorder(body=body)).unit_price_usd is None
+
+
+def test_qty1_tier_is_picked_even_when_cheaper_tiers_come_first(creds):
+    payload = json.loads(json.dumps(SYNTHETIC_RESPONSE))
+    payload["result"]["prices"] = [
+        {"min_qty": 1000, "price": 0.1},
+        {"min_qty": 100, "price": 0.2},
+        {"min_qty": 1, "price": 0.9},
+    ]
+    assert lcsc.lookup(SYNTHETIC_C, fetch=ok_fetch(payload)).unit_price_usd == 0.9
+
+
+def test_bad_body_is_cached_for_ttl(creds):
+    fetch = Recorder(body=b"not json")
+    assert lcsc.lookup(SYNTHETIC_C, fetch=fetch, now=lambda: 1000.0) is None
+    assert lcsc.lookup(SYNTHETIC_C, fetch=fetch, now=lambda: 1001.0) is None
+    assert len(fetch.urls) == 1
+
+
+def test_cache_is_per_c_number(creds):
+    fetch = ok_fetch()
+    lcsc.lookup(SYNTHETIC_C, fetch=fetch, now=lambda: 1000.0)
+    lcsc.lookup("C7654321", fetch=fetch, now=lambda: 1000.0)  # SYNTHETIC
+    assert len(fetch.urls) == 2
+
+
+def test_stock_only_answer_does_not_mark_line_live(creds):
+    payload = json.loads(json.dumps(SYNTHETIC_RESPONSE))
+    payload["result"]["prices"] = []
+    bom = [_line("U1", SYNTHETIC_C)]
+    out = lcsc.enrich_bom(bom, fetch=ok_fetch(payload))
+    assert out == bom
+    assert lcsc.priced_count(out) == 0
+
+
+def test_urllib_fetch_errors_hide_the_signed_url(monkeypatch):
+    secret_url = "https://ips.lcsc.com/x?key=k&signature=SYNTHETIC-SIGNATURE"
+
+    def http_error(url, timeout):
+        raise urllib.error.HTTPError(url, 403, "Forbidden", {}, None)
+
+    def timeout_error(url, timeout):
+        raise TimeoutError("timed out")
+
+    for fake, expected in [(http_error, "HTTP 403"), (timeout_error, "TimeoutError")]:
+        monkeypatch.setattr(lcsc.urllib.request, "urlopen", fake)
+        with pytest.raises(lcsc.FetchError) as info:
+            lcsc.urllib_fetch(secret_url, 1.0)
+        assert str(info.value) == expected
+        assert info.value.__cause__ is None and info.value.__suppress_context__
+        assert "SIGNATURE" not in repr(info.value)

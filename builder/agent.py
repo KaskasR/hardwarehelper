@@ -8,6 +8,7 @@ Receives messages.Task, replies messages.Result with updates for the builder sec
 from __future__ import annotations
 
 import asyncio
+from typing import Any
 
 from uagents import Agent, Context
 
@@ -27,6 +28,21 @@ def with_lcsc_credit(quote: Quote, priced: int) -> Quote:
     return quote.model_copy(update={"notes": notes})
 
 
+def apply_lcsc(updates: dict[str, Any], **kw) -> int:
+    """Enrich updates["bom"] from LCSC and recompute the quote. Does network I/O.
+
+    Returns the number of lines LCSC priced. With no lines priced (no credentials,
+    C_TODO, errors) `updates` is left exactly as core.run produced it.
+    `kw` is passed to lcsc.lookup (fetch=, now=, nonce=) for tests.
+    """
+    bom = enrich_bom(updates["bom"], **kw)
+    priced = priced_count(bom)
+    if priced:
+        updates["bom"] = bom
+        updates["quote"] = with_lcsc_credit(core.make_quote(bom), priced)
+    return priced
+
+
 def build_agent() -> Agent:
     settings = agent_settings("builder")
     agent = Agent(**settings.agent_kwargs(), description="Builder team, Circuit Design Agent")
@@ -38,10 +54,8 @@ def build_agent() -> Agent:
         updates = core.run(state, feedback)
         updates["firmware"] = await asyncio.to_thread(compile_firmware, updates["firmware"])
         ctx.logger.info(f"compile status: {updates['firmware'].compile_status}")
-        updates["bom"] = await asyncio.to_thread(enrich_bom, updates["bom"])
-        priced = priced_count(updates["bom"])
+        priced = await asyncio.to_thread(apply_lcsc, updates)
         ctx.logger.info(f"lcsc: {priced}/{len(updates['bom'])} lines priced")
-        updates["quote"] = with_lcsc_credit(core.make_quote(updates["bom"]), priced)
         await ctx.send(sender, messages.make_result(state.project_id, core.TEAM, updates))
 
     return agent

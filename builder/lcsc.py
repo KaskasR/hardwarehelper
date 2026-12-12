@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -106,7 +107,7 @@ def parse_product(body: bytes, lcsc: str) -> PartPrice | None:
     """Price for the lowest quantity tier (in USD) and stock, or None if anything is off."""
     try:
         data = json.loads(body)
-    except (ValueError, UnicodeDecodeError):
+    except (ValueError, TypeError):  # bad JSON, bad UTF-8, or not bytes/str at all
         return None
     if not isinstance(data, dict) or data.get("success") is not True:
         return None
@@ -132,6 +133,7 @@ def parse_product(body: bytes, lcsc: str) -> PartPrice | None:
             and isinstance(t.get("min_qty"), int)
             and isinstance(t.get("price"), int | float)
             and not isinstance(t.get("price"), bool)
+            and math.isfinite(t["price"])
             and t["price"] >= 0
             # UNVERIFIED: tiers are assumed to be in the requested currency when the
             # per-tier `currency` field is absent.
@@ -158,8 +160,13 @@ def lookup(
     *,
     fetch: Fetcher = urllib_fetch,
     now: Callable[[], float] = time.time,
+    nonce: Callable[[], str] = make_nonce,
 ) -> PartPrice | None:
-    """Live LCSC price/stock for one C-number, or None (unknown: keep nulls)."""
+    """Live LCSC price/stock for one C-number, or None (unknown: keep nulls).
+
+    Never raises: any failure means "unknown". `fetch`, `now` and `nonce` are injectable
+    for tests.
+    """
     if not isinstance(lcsc, str) or not _C_NUMBER.match(lcsc):
         return None  # C_TODO or malformed
     creds = _credentials()
@@ -171,26 +178,31 @@ def lookup(
         return hit[1]
 
     key, secret = creds
-    url = build_url(lcsc, key, secret, nonce=make_nonce(), timestamp=str(int(t)))
     try:
+        url = build_url(lcsc, key, secret, nonce=nonce(), timestamp=str(int(t)))
         body = fetch(url, TIMEOUT_S)
     except Exception:  # noqa: BLE001 (any transport failure means "unknown")
+        # Never put the exception or URL in a log: the URL carries the key and signature.
         return None  # not cached: a transient error (429, timeout) may clear up
-    result = parse_product(body, lcsc)
+    try:
+        result = parse_product(body, lcsc)
+    except Exception:  # noqa: BLE001 (defensive: a surprising body must not reach the agent)
+        result = None
     _cache[lcsc] = (t, result)
     return result
 
 
 def enrich_bom(bom: list[BomLine], **kw) -> list[BomLine]:
-    """Copy of `bom` with LCSC price/stock filled where a lookup succeeded (source LIVE).
+    """Copy of `bom` with LCSC price/stock filled where LCSC returned a price (source LIVE).
 
-    Lines without a real C-number, or whose lookup returns None, are returned unchanged.
-    `kw` is passed to `lookup` (fetch=, now=) for tests.
+    Lines without a real C-number, whose lookup returns None, or whose answer has no
+    usable USD price (stock only) are returned unchanged, so a LIVE line always has a price.
+    `kw` is passed to `lookup` (fetch=, now=, nonce=) for tests.
     """
     out = []
     for line in bom:
         found = lookup(line.pcb.lcsc, **kw)
-        if found is None:
+        if found is None or found.unit_price_usd is None:
             out.append(line)
             continue
         pcb = line.pcb.model_copy(
@@ -201,5 +213,5 @@ def enrich_bom(bom: list[BomLine], **kw) -> list[BomLine]:
 
 
 def priced_count(bom: list[BomLine]) -> int:
-    """Lines whose data came from LCSC (source LIVE)."""
-    return sum(1 for b in bom if b.source == "LIVE")
+    """Lines priced by LCSC (source LIVE with a price)."""
+    return sum(1 for b in bom if b.source == "LIVE" and b.pcb.unit_price_usd is not None)
