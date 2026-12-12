@@ -288,6 +288,15 @@ def render_package(state: ProjectState) -> str:
         out += [f"- **{p.name}**: {p.reason}" for p in state.ideator.part_choices]
         out.append("")
 
+    if state.ideator.uncovered:
+        out += [
+            "## Not covered by the parts library yet",
+            "The design needs these, but no module in our parts library provides them yet, "
+            "so they're missing from the parts list and wiring:",
+        ]
+        out += [f"- {item}" for item in state.ideator.uncovered]
+        out.append("")
+
     if state.builder.wiring:
         out += ["## Wiring", "| Uno pin | Part | Part pin | Net |", "|---|---|---|---|"]
         out += [
