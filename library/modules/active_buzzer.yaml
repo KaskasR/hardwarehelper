@@ -1,0 +1,27 @@
+id: active_buzzer
+name: Active buzzer module
+category: actuator
+ref_prefix: BZ
+breakout:
+  name: "Active buzzer module"
+  buy_link: TODO
+chip: TODO
+lcsc: C_TODO
+jlcpcb_class: TODO
+arduino_library: null  # driven with digitalWrite(), no library
+interface: digital
+i2c_addresses: []
+logic_voltage: TODO
+pinout:  # TODO: verify names and order against the module silkscreen (names taken from the plant_alarm fixture)
+  - {pin: VCC, function: power}
+  - {pin: GND, function: ground}
+  - {pin: I/O, function: digital}
+gotchas:
+  - text: "Some modules are active-low (beep when I/O is LOW); check the module before writing firmware. (unverified)"
+    source: "(unverified)"
+datasheet:
+  path: TODO
+  url: TODO
+key_specs:
+  - {name: rated_voltage, value: TODO, unit: V, page: null}
+  - {name: rated_current, value: TODO, unit: mA, page: null}

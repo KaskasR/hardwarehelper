@@ -12,6 +12,21 @@ reading the last 5 entries. Keep entries short and concrete.
 
 -->
 
+## 2026-12-12 · Andrewwang1003 (with Claude Code) · andrewwang/library-contract
+**Changed:** `library/schema.py`: `Pin.function` is now `shared.schemas.Signal` (same names
+as `WiringRow.signal`); optional `ref_prefix` (default `U`) names BOM refs; new `Board`
+model + `load_board()`. New `library/boards/arduino_uno.yaml` with Uno pin facts cited from
+the installed arduino:avr 1.8.8 core. New stub modules `capacitive_soil_moisture` and
+`active_buzzer` (uncited fields `TODO`), so every fixture `module_id` exists in the library.
+**Broken / known issues:**
+- New module pin names come from the plant_alarm fixture; verify against real modules.
+- `scripts/arduino_setup.sh` runs `core update-index` but not `lib update-index`; on a
+  machine with a stale library index the pinned GFX 2.0.1 is "not found". Fix: run
+  `arduino-cli lib update-index` first (co-owned script, not changed here).
+**Next:**
+- B: Builder parts list + wiring from `ideator.part_choices` + library + board; Reviewer
+  checks against `load_board()`; cite library specs.
+- A: the Ideator should only emit `module_id`s that exist in `library/modules/`.
 ## 2026-12-12 · Andrewwang1003 (with Claude Code) · andrewwang/builder-compile
 **Changed:** New `builder/compile.py`: `compile_firmware(fw)` writes the sketch to a temp
 folder, runs `arduino-cli compile --fqbn arduino:avr:uno`, and returns a copy with
