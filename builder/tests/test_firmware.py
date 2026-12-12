@@ -15,7 +15,7 @@ from builder.wiring import assign_wiring
 from library.schema import FirmwareSnippet, Module, load_all, load_board
 from reviewer.checks import _pinned_libraries, _sketch_pins, sketch_matches_wiring
 from shared.fixtures import FIXTURE_IDS, load_json
-from shared.schemas import PartChoice, ProjectState, WiringRow, apply_result
+from shared.schemas import PartChoice, ProjectState, Threshold, WiringRow, apply_result
 
 MODULES = load_all()
 BOARD = load_board()
@@ -100,11 +100,50 @@ def test_two_instances_get_distinct_names():
     assert "float u2_temperature" in fw.sketch and "float u3_temperature" in fw.sketch
 
 
-def test_actuator_threshold_is_marked_placeholder():
+def _with_threshold(choices, threshold):
+    bom = build_bom(choices, MODULES, BOARD)
+    wiring = assign_wiring(bom, choices, MODULES, BOARD)
+    return generate_firmware(bom, wiring, choices, MODULES, threshold=threshold)
+
+
+def _thr(value, unit, direction="above", reading=None):
+    return Threshold(value=value, unit=unit, direction=direction, reading=reading)
+
+
+def test_no_threshold_generates_calibration_mode_not_a_number():
     _, _, fw = _design(_fixture_choices("plant_alarm"))
-    assert "const float THRESHOLD" in fw.sketch
-    assert "placeholder" in fw.sketch and "TODO: calibrate" in fw.sketch
-    assert "digitalWrite(BZ1_I_O_PIN, HIGH);" in fw.sketch
+    assert "const float THRESHOLD" not in fw.sketch and "0.0" not in fw.sketch
+    assert "// #define THRESHOLD <your value>" in fw.sketch
+    assert "#ifdef THRESHOLD" in fw.sketch and "#else" in fw.sketch
+    assert "if (u2_moisture > THRESHOLD)" in fw.sketch
+    assert "dry air" in fw.sketch  # the module's cited calibrate hint
+    assert len(fw.notes) == 1 and fw.notes[0].startswith("Calibrate first: No alarm threshold")
+
+
+def test_spec_threshold_is_used_with_direction():
+    choices = _fixture_choices("plant_alarm")
+    fw = _with_threshold(choices, _thr(612, "raw"))
+    assert "const float THRESHOLD = 612.0;" in fw.sketch
+    assert "if (u2_moisture > THRESHOLD)" in fw.sketch
+    assert "#ifdef THRESHOLD" not in fw.sketch and "CALIBRATION" not in fw.sketch
+    assert "above 612.0 raw" in fw.notes[0]
+    fw = _with_threshold(choices, _thr(612, "RAW", "below", "moisture"))
+    assert "if (u2_moisture < THRESHOLD)" in fw.sketch
+
+
+def test_threshold_with_wrong_unit_or_reading_falls_back_to_calibration():
+    choices = _fixture_choices("plant_alarm")
+    fw = _with_threshold(choices, _thr(30, "%"))
+    assert "// #define THRESHOLD <your value>" in fw.sketch
+    assert "unit (%)" in fw.notes[0]
+    fw = _with_threshold(choices, _thr(500, "raw", reading="temperature"))
+    assert "no reading named 'temperature'" in fw.notes[0]
+
+
+def test_threshold_without_actuator_is_noted():
+    fw = _with_threshold(_fixture_choices("temp_oled"), _thr(30, "C"))
+    assert "THRESHOLD" not in fw.sketch
+    assert fw.notes == ["The spec's threshold wasn't used: the design has no actuator to drive."]
 
 
 def test_missing_snippet_gets_todo_and_still_has_pins():

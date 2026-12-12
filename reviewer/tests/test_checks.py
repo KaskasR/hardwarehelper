@@ -15,6 +15,7 @@ from shared.schemas import (
     ProjectState,
     PrototypePart,
     Spec,
+    Threshold,
     WiringRow,
     apply_result,
 )
@@ -433,10 +434,24 @@ def test_libraries_pinned_unpinned_version():
 # ---- logic_voltage_unverified
 
 
-def test_logic_voltage_unverified_warns_once():
+def _with_logic_voltage(monkeypatch, value: str) -> None:
+    """Pin the buzzer's logic_voltage so the test doesn't depend on library contents."""
+    real = checks._modules()
+    buzzer = real["active_buzzer"].model_copy(update={"logic_voltage": value})
+    monkeypatch.setattr(checks, "_modules", lambda: {**real, "active_buzzer": buzzer})
+
+
+@pytest.mark.parametrize("value", ["TODO", "5V (vendor); breakout unverified"])
+def test_logic_voltage_unverified_warns_once(monkeypatch, value):
+    _with_logic_voltage(monkeypatch, value)
     issues = checks.logic_voltage_unverified(_buzzer_state(BUZZER_ROWS))
     assert len(issues) == 1 and issues[0].severity == "warning"
     assert "active_buzzer" in issues[0].message
+
+
+def test_logic_voltage_cited_no_warning(monkeypatch):
+    _with_logic_voltage(monkeypatch, "5V operating voltage (vendor manual)")
+    assert checks.logic_voltage_unverified(_buzzer_state(BUZZER_ROWS)) == []
 
 
 def test_logic_voltage_unverified_no_parts():
@@ -609,3 +624,35 @@ def test_uncovered_never_burns_ideator_retries():
     issues = reviewer_core.review("ideator", state)
     assert [i.check for i in issues if i.severity == "warning"] == ["uncovered_items"]
     assert reviewer_core.errors(issues) == []
+
+
+# ---- threshold_missing
+
+
+def _plant_with_threshold(threshold):
+    s = _full_state("plant_alarm")
+    spec = s.questioner.spec.model_copy(update={"threshold": threshold})
+    return s.model_copy(update={"questioner": s.questioner.model_copy(update={"spec": spec})})
+
+
+def test_threshold_missing_warns_for_plant_alarm():
+    issues = checks.threshold_missing(_plant_with_threshold(None))
+    assert [(i.check, i.team, i.severity, i.ref) for i in issues] == [
+        ("threshold_missing", "questioner", "warning", "moisture")
+    ]
+    assert "calibration mode" in issues[0].message
+
+
+def test_threshold_given_in_reading_unit_ok():
+    thr = Threshold(value=612, unit="raw", direction="above")
+    assert checks.threshold_missing(_plant_with_threshold(thr)) == []
+
+
+def test_threshold_in_wrong_unit_warns():
+    thr = Threshold(value=30, unit="%", direction="below")
+    issues = checks.threshold_missing(_plant_with_threshold(thr))
+    assert len(issues) == 1 and "unit (%)" in issues[0].message
+
+
+def test_threshold_not_needed_without_actuator():
+    assert checks.threshold_missing(_full_state("temp_oled")) == []

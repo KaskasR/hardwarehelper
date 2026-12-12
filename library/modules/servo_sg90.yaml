@@ -1,0 +1,51 @@
+id: servo_sg90
+name: TowerPro SG90 9g micro servo
+category: actuator
+ref_prefix: M
+breakout:
+  name: "TowerPro SG90 9g micro servo (analog), 3-wire JR lead"  # model name and title "SG90 9 g Micro Servo" from the datasheet p.1 (https://tams.informatik.uni-hamburg.de/lehre/2023ss/vorlesung/es/doc/sg90.pdf, PDF title "SG90 - Tower-Pro")
+  buy_link: "https://thepihut.com/products/towerpro-servo-motor-sg90-analog"  # "TowerPro Servo Motor - SG90 Analog", found via web search 2026-12-12; page itself not fetched (HTTP 429)
+chip: TODO  # a hobby servo has no single IC we can cite; the datasheet names no controller chip
+lcsc: C_TODO  # C_TODO: no TowerPro SG90 servo listing found on lcsc.com/jlcpcb.com (web search 2026-12-12); note LCSC C207248 "SG90" is a Littelfuse gas discharge tube, not this servo
+jlcpcb_class: TODO
+arduino_library:  # built-in Arduino "Servo" library; version from `arduino-cli lib search Servo` (latest 1.3.0) on 2026-12-12
+  name: Servo
+  version: "1.3.0"
+  depends: []
+interface: pwm
+i2c_addresses: []
+logic_voltage: "4.8V (~5V) for power and signal (SG90 datasheet p.2 waveform figure, p.1 'Operating voltage: 4.8 V (~5V)'; https://tams.informatik.uni-hamburg.de/lehre/2023ss/vorlesung/es/doc/sg90.pdf)"
+pinout:  # datasheet p.2 figure: "PWM=Orange", "Vcc=Red (+)", "Ground=Brown (-)"; wire order on the lead not stated there
+  - {pin: GND, function: ground}  # brown wire
+  - {pin: VCC, function: power}  # red wire
+  - {pin: PWM, function: pwm}  # orange wire
+gotchas:
+  - text: "On the Uno (AVR) the Servo library takes Timer1, so analogWrite() PWM stops working on pins 9 and 10 once the library is used, whether or not a servo is on those pins."
+    source: "Servo 1.3.0 docs/readme.md line 6; src/Servo.h lines 26-27 ('analogWrite of PWM on pins associated with the timer are disabled when the first servo is attached'); src/avr/ServoTimers.h lines 55-56 (non-Mega AVR: _useTimer1)"
+  - text: "The datasheet states no supply or stall current. Servos draw considerable power: for more than one or two, power them from a separate 5V supply, not the Uno 5V pin, and join the grounds. Current figures from other sources (Luxorparts-branded SG90 sheet: 'Current max: < 600 mA'; TowerPro's reply on its SG90 Digital page: about 0.5-2 A) are for other variants and unverified for this part."
+    source: "SG90 datasheet p.1 (no current listed); Servo 1.3.0 docs/readme.md line 16; https://www.kjell.com/globalassets/mediaassets/701916_87897_datasheet_en.pdf; https://www.towerpro.com.tw/product/sg90-7/ (unverified for the analog SG90)"
+  - text: "The datasheet pulse range is 1-2 ms in a 20 ms (50 Hz) period (1.5 ms = middle, ~1 ms and ~2 ms the two ends, about 90 degrees each way), but Servo.attach(pin) maps write(0..180) onto 544-2400 us. Angles near 0 and 180 can push the servo past its end stops, a high-current state (growling). Use attach(pin, 1000, 2000) or stay away from the extremes if it strains."
+    source: "SG90 datasheet p.1 (rotation ~180 degrees, 90 in each direction) and p.2 (1-2 ms duty cycle, 20 ms PWM period, position text); Servo 1.3.0 src/Servo.h lines 90-91 (MIN_PULSE_WIDTH 544, MAX_PULSE_WIDTH 2400); docs/api.md line 82 (past-endpoint is high-current)"
+datasheet:
+  path: TODO
+  url: "https://tams.informatik.uni-hamburg.de/lehre/2023ss/vorlesung/es/doc/sg90.pdf"  # 2-page TowerPro SG90 sheet (PDF title "SG90 - Tower-Pro"), fetched 2026-12-12
+key_specs:  # pages refer to the datasheet URL above
+  - {name: operating_voltage, value: 4.8, unit: V, page: 1}  # "Operating voltage: 4.8 V (~5V)"
+  - {name: stall_torque, value: 1.8, unit: kgf*cm, page: 1}  # "Stall torque: 1.8 kgf ·cm"
+  - {name: operating_speed, value: 0.1, unit: s/60deg, page: 1}  # "Operating speed: 0.1 s/60 degree"
+  - {name: dead_band_width, value: 10, unit: us, page: 1}  # "Dead band width: 10 µs"
+  - {name: temperature_range, value: "0 to 55", unit: C, page: 1}  # "Temperature range: 0 ºC – 55 ºC"
+  - {name: pwm_period, value: 20, unit: ms, page: 2}  # figure: "20 ms (50 Hz) PWM Period"
+  - {name: pulse_width_range, value: "1-2", unit: ms, page: 2}  # figure: "1 - 2 ms Duty Cycle"
+  - {name: supply_current, value: TODO, unit: mA, page: null}  # not stated in the datasheet
+firmware:  # Servo 1.3.0 src/Servo.h line 116 `uint8_t attach(int pin);`, line 119 `void write(int value);` (value < 200 is an angle in degrees)
+  includes: [Servo.h]
+  globals: |
+    Servo {OBJ}_servo;
+  setup: |
+    {OBJ}_servo.attach({PIN_PWM});
+    {OBJ}_servo.write(0);
+  alarm_on: |
+    {OBJ}_servo.write(90);
+  alarm_off: |
+    {OBJ}_servo.write(0);

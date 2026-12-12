@@ -14,7 +14,15 @@ from library.schema import load_all
 from reviewer.core import CHECKS_AFTER
 from shared.schemas import IdeatorSection, PartChoice, ProjectState, apply_result
 
-MODULE_IDS = ["relay_module", "pir_motion_sensor", "push_button", "led", "photoresistor_module"]
+MODULE_IDS = [
+    "relay_module",
+    "pir_motion_sensor",
+    "push_button",
+    "led",
+    "photoresistor_module",
+    "servo_sg90",
+    "ds18b20",
+]
 MODULES = load_all()
 
 
