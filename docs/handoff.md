@@ -12,6 +12,27 @@ reading the last 5 entries. Keep entries short and concrete.
 
 -->
 
+## 2026-12-12 · KaskasR (with Claude Code) · kasra/concierge-live
+**Changed:** Concierge verified live end to end: Agentverse "Chat with Agent" → mailbox →
+`concierge-dev-kasra` on a laptop → full fixture package back in the chat. Added
+`concierge.core.clean_prompt()`: ASI:One includes the `@agent1…` mention in the message
+text, so leading `@mentions` are now stripped before running the pipeline.
+**How to connect an agent (5 min):**
+1. `uv run python -m <team>.agent` (needs `.env` with `DEV_NAME` + seed).
+2. Open the "Agent inspector available at …" link from the log → **Connect** → **Mailbox**.
+   The log should then say "Successfully registered as mailbox agent in Agentverse".
+3. Restart the agent once (Ctrl+C, run again); the "Agent mailbox not found" warning is gone.
+4. agentverse.ai → **Agents** → your agent → **Chat with Agent** (opens ASI:One pointed at it).
+   This is the path we verified; finding the agent from ASI:One's "To:" box is untested.
+**Harmless log noise:** "not enough funds to register on Almanac contract" (API registration
+succeeds and is what the mailbox uses); occasional `Failed to retrieve messages: 503`
+(Agentverse blip; the mailbox client retries).
+**Broken / known issues:** Agent only reachable while the laptop runs it (needs the server).
+Agent has no public handle/README on Agentverse yet, so ASI:One search won't find it.
+**Next:**
+- A: Questioner via ASI:One LLM (Task 2); set a handle + readme for the prod Concierge.
+- B: register your agents with the steps above when you first run one.
+
 ## 2026-12-12 · KaskasR (with Claude Code) · chore/scaffold
 **Changed:** Initial repo scaffold. uv project (Python 3.12, uagents 0.26.1,
 uagents-core 0.4.12, pydantic 2). `shared/` schemas + `apply_result` ownership rule,

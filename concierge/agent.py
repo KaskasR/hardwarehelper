@@ -32,7 +32,8 @@ from shared.config import agent_settings
 
 def reply_text(prompt: str) -> str:
     """What the Concierge says back for one user message."""
-    if not prompt.strip():
+    prompt = core.clean_prompt(prompt)
+    if not prompt:
         return "Describe the device you want to build, e.g. 'temperature display with an OLED'."
     try:
         state = pipeline.run(prompt)

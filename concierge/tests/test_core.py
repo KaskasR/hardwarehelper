@@ -23,3 +23,18 @@ def test_new_project():
 
 def test_render_empty_state():
     assert core.render_package(core.new_project("x")).startswith("# Circuit design: x")
+
+
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        ("@agent1qdzf temperature display with an OLED", "temperature display with an OLED"),
+        ("  @a @b   plant alarm  ", "plant alarm"),
+        ("plant alarm", "plant alarm"),
+        ("email me@example.com later", "email me@example.com later"),
+        ("@agent1qdzf", ""),
+        ("", ""),
+    ],
+)
+def test_clean_prompt(raw, expected):
+    assert core.clean_prompt(raw) == expected

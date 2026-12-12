@@ -6,10 +6,20 @@ Owner A. The Concierge owns only ProjectState's top-level metadata
 
 from __future__ import annotations
 
+import re
 import uuid
 
 from shared.fixtures import DEFAULT_FIXTURE
 from shared.schemas import ProjectState
+
+# ASI:One keeps "@agent1..." / "@handle" mentions at the start of the message text.
+_LEADING_MENTIONS = re.compile(r"^(?:\s*@\S+)+")
+
+
+def clean_prompt(text: str) -> str:
+    """Strip leading @mentions and surrounding whitespace from a chat message."""
+    return _LEADING_MENTIONS.sub("", text).strip()
+
 
 # Scaffold only: keyword -> fixture. Replaced by the real Questioner flow later.
 _KEYWORDS = {
