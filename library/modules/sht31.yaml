@@ -1,0 +1,34 @@
+id: sht31
+name: SHT31 temperature and humidity breakout
+category: sensor
+breakout:
+  name: "SHT31 temperature/humidity breakout"
+  buy_link: TODO
+chip: SHT31
+lcsc: C_TODO
+jlcpcb_class: TODO
+arduino_library:
+  name: Adafruit SHT31 Library
+  version: "2.2.2"
+  depends: ["Adafruit BusIO@1.17.4"]
+interface: i2c
+i2c_addresses:
+  - value: "0x44"
+    source: "Adafruit SHT31 Library 2.2.2 Adafruit_SHT31.h line 26 (SHT31_DEFAULT_ADDR)"
+logic_voltage: TODO
+pinout:  # TODO: verify names and order against the module silkscreen
+  - {pin: VIN, function: power}
+  - {pin: GND, function: ground}
+  - {pin: SCL, function: i2c_scl}
+  - {pin: SDA, function: i2c_sda}
+gotchas:
+  - text: "An alternate I2C address exists (selected by the ADDR pin); value not yet verified, see datasheet. (unverified)"
+    source: "(unverified)"
+datasheet:
+  path: TODO
+  url: TODO
+key_specs:
+  - {name: supply_voltage_range, value: TODO, unit: V, page: null}
+  - {name: temperature_accuracy, value: TODO, unit: degC, page: null}
+  - {name: humidity_accuracy, value: TODO, unit: "%RH", page: null}
+  - {name: alternate_i2c_address, value: TODO, unit: null, page: null}

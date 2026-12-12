@@ -1,0 +1,39 @@
+id: ssd1306_oled
+name: SSD1306 128x64 I2C OLED module
+category: display
+breakout:
+  name: "Generic 0.96in SSD1306 128x64 I2C OLED module (4-pin)"
+  buy_link: TODO
+chip: SSD1306
+lcsc: C_TODO
+jlcpcb_class: TODO
+arduino_library:
+  name: Adafruit SSD1306
+  version: "2.5.18"
+  depends: ["Adafruit GFX Library@2.0.1", "Adafruit BusIO@1.17.4"]
+interface: i2c
+i2c_addresses:
+  - value: "0x3C"
+    source: "Adafruit SSD1306 2.5.18 examples/ssd1306_128x64_i2c/ssd1306_128x64_i2c.ino line 35 comment ('0x3C for 128x32')"
+  - value: "0x3D"
+    source: "Adafruit SSD1306 2.5.18 examples/ssd1306_128x64_i2c/ssd1306_128x64_i2c.ino line 35 ('0x3D for 128x64')"
+logic_voltage: TODO
+pinout:  # TODO: verify names and order against the module silkscreen
+  - {pin: GND, function: ground}
+  - {pin: VCC, function: power}
+  - {pin: SCL, function: i2c_scl}
+  - {pin: SDA, function: i2c_sda}
+gotchas:
+  - text: "The library example ties the address to panel size (0x3D for 128x64, 0x3C for 128x32); the temp_oled fixture assumes 0x3C. Verify each module with an I2C scanner."
+    source: "Adafruit SSD1306 2.5.18 example comment, line 35 (address split by panel size)"
+  - text: "begin() mallocs a WIDTH*((HEIGHT+7)/8) = 1024-byte frame buffer at runtime for 128x64, half of the Uno's 2048 bytes of SRAM. Compile output does not include it."
+    source: "Adafruit SSD1306 2.5.18 Adafruit_SSD1306.cpp line 499; arduino-cli compile reports 'Maximum is 2048 bytes' for arduino:avr:uno"
+  - text: "Header pin order (GND/VCC first vs VCC/GND first) differs between vendors; read the silkscreen. (unverified)"
+    source: "(unverified)"
+datasheet:
+  path: TODO
+  url: TODO
+key_specs:
+  - {name: supply_voltage_range, value: TODO, unit: V, page: null}
+  - {name: i2c_max_clock, value: TODO, unit: kHz, page: null}
+  - {name: operating_current, value: TODO, unit: mA, page: null}
