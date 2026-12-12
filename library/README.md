@@ -10,6 +10,21 @@ The curated set of modules the Ideator may choose from. One YAML file per module
 `TODO` (strings) or `null` (numbers/pages). Each verified value cites where it came
 from: a datasheet page, or a file in the Arduino library's source.
 
+## LCSC numbers
+
+- `lcsc` is the C-number of the **bare chip** (PCB side, decision D3), not the breakout.
+- A real value is confirmed only on a fetched lcsc.com or jlcpcb.com page that shows the
+  C-number together with the MPN and manufacturer.
+- The line carries a trailing comment with what was matched and where:
+
+  ```yaml
+  lcsc: C12345  # <MPN> (<manufacturer>, <package>); <lcsc.com or jlcpcb.com URL>, checked YYYY-MM-DD
+  jlcpcb_class: basic  # <jlcpcb.com URL>, checked YYYY-MM-DD
+  ```
+
+- If no bare-chip listing can be confirmed, keep `lcsc: C_TODO  # C_TODO: <reason>`.
+- No C-number may appear in two files. Enforced by `library/tests/test_lcsc_citations.py`.
+
 ## Entry format
 
 ```yaml
@@ -21,8 +36,8 @@ breakout:
   name: "Generic 0.96in SSD1306 I2C OLED module"   # what you buy for the breadboard
   buy_link: TODO                     # URL, or TODO
 chip: SSD1306                        # the IC on the breakout (PCB side)
-lcsc: C_TODO                         # LCSC C-number for the bare chip, e.g. C12345, or C_TODO
-jlcpcb_class: TODO                   # basic | extended | TODO
+lcsc: C_TODO                         # bare chip C-number, or C_TODO; see "LCSC numbers"
+jlcpcb_class: TODO                   # basic | extended | TODO; see "LCSC numbers"
 arduino_library:                     # null if no library is needed
   name: Adafruit SSD1306             # exact Library Manager name
   version: "2.5.18"                  # pinned; must also be in fixtures/arduino-libs.txt

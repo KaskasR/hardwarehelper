@@ -4,6 +4,7 @@ Add new lines under **Unreleased** (don't edit other lines; avoids merge conflic
 
 ## Unreleased
 
+- Library: confirmed LCSC numbers for the Uno (C33901) and SHT31 (C80862), with cited sources; others stay C_TODO with reasons.
 - Library: SHT31 and SSD1306 carry page-cited datasheet specs.
 - Builder: BOM, datasheet facts and wiring are built from the parts library and Uno board file.
 - Reviewer: warnings for BOM lines with no LCSC number, no price, or not enough stock.

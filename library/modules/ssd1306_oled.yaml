@@ -5,8 +5,8 @@ breakout:
   name: "Generic 0.96in SSD1306 128x64 I2C OLED module (4-pin)"
   buy_link: TODO
 chip: SSD1306
-lcsc: C_TODO
-jlcpcb_class: TODO
+lcsc: C_TODO  # C_TODO: no bare SSD1306 IC listed on lcsc.com/jlcpcb.com (checked 2026-12-12); it ships as die-on-glass in panels, e.g. C194313 (WiseChip VG-2864KSWEG01, 0.96in 128x64, Extended)
+jlcpcb_class: TODO  # no bare-chip listing
 arduino_library:
   name: Adafruit SSD1306
   version: "2.5.18"
