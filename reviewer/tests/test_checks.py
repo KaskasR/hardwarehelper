@@ -433,10 +433,24 @@ def test_libraries_pinned_unpinned_version():
 # ---- logic_voltage_unverified
 
 
-def test_logic_voltage_unverified_warns_once():
+def _with_logic_voltage(monkeypatch, value: str) -> None:
+    """Pin the buzzer's logic_voltage so the test doesn't depend on library contents."""
+    real = checks._modules()
+    buzzer = real["active_buzzer"].model_copy(update={"logic_voltage": value})
+    monkeypatch.setattr(checks, "_modules", lambda: {**real, "active_buzzer": buzzer})
+
+
+@pytest.mark.parametrize("value", ["TODO", "5V (vendor); breakout unverified"])
+def test_logic_voltage_unverified_warns_once(monkeypatch, value):
+    _with_logic_voltage(monkeypatch, value)
     issues = checks.logic_voltage_unverified(_buzzer_state(BUZZER_ROWS))
     assert len(issues) == 1 and issues[0].severity == "warning"
     assert "active_buzzer" in issues[0].message
+
+
+def test_logic_voltage_cited_no_warning(monkeypatch):
+    _with_logic_voltage(monkeypatch, "5V operating voltage (vendor manual)")
+    assert checks.logic_voltage_unverified(_buzzer_state(BUZZER_ROWS)) == []
 
 
 def test_logic_voltage_unverified_no_parts():
