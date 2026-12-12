@@ -15,7 +15,7 @@ from collections.abc import Callable, Sequence
 
 from builder import core as builder_core
 from concierge import core as concierge_core
-from ideator import core as ideator_core
+from ideator import llm as ideator_llm
 from questioner import llm as questioner_llm
 from reviewer import core as reviewer_core
 from shared.schemas import Issue, ProjectState, apply_result
@@ -26,7 +26,7 @@ TeamFn = Callable[[ProjectState, list[Issue]], dict]
 
 DEFAULT_TEAMS: tuple[tuple[str, TeamFn], ...] = (
     ("questioner", questioner_llm.run),
-    ("ideator", ideator_core.run),
+    ("ideator", ideator_llm.run),
     ("builder", builder_core.run),
 )
 
