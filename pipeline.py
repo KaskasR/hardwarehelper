@@ -1,4 +1,4 @@
-"""Run the whole flow in-process: no agents, no network.
+"""Run the whole flow in-process: no agents. Network only if ASI1_API_KEY is set (Questioner).
 
     uv run python -m pipeline "temperature display with an OLED"
 
@@ -19,7 +19,7 @@ from builder import core as builder_core
 from builder.compile import compile_firmware
 from concierge import core as concierge_core
 from ideator import core as ideator_core
-from questioner import core as questioner_core
+from questioner import llm as questioner_llm
 from reviewer import core as reviewer_core
 from shared.schemas import Issue, ProjectState, apply_result
 
@@ -37,7 +37,7 @@ def build_and_compile(state: ProjectState, feedback: list[Issue]) -> dict:
 
 
 DEFAULT_TEAMS: tuple[tuple[str, TeamFn], ...] = (
-    ("questioner", questioner_core.run),
+    ("questioner", questioner_llm.run),
     ("ideator", ideator_core.run),
     ("builder", build_and_compile),
 )
