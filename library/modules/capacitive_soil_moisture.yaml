@@ -1,27 +1,33 @@
 id: capacitive_soil_moisture
-name: Capacitive soil moisture sensor module (analog output)
+name: Capacitive soil moisture sensor module (analog output, DFRobot SEN0193)
 category: sensor
 breakout:
-  name: "Capacitive soil moisture sensor module (analog output)"
-  buy_link: TODO
-chip: TODO
-lcsc: C_TODO  # C_TODO: chip varies by clone. DFRobot SEN0193 v1.0 schematic names TLC555CDR (= C6986, TI, SOIC-8, Extended); applies only if this entry is pinned to SEN0193 (checked 2026-12-12)
-jlcpcb_class: TODO
+  name: "DFRobot SEN0193 Gravity: Analog Capacitive Soil Moisture Sensor"
+  buy_link: "https://www.dfrobot.com/product-1385.html"
+chip: TLC555CDR  # DFRobot SEN0193 schematic v1.0, timer IC2: "Value: TLC555CDR", footprint SOIC8_N
+lcsc: C6986  # TLC555CDR (Texas Instruments, SOIC-8); https://www.lcsc.com/product-detail/C6986.html, checked 2026-12-12
+jlcpcb_class: extended  # https://jlcpcb.com/partdetail/C6986, checked 2026-12-12
 arduino_library: null  # read with analogRead(), no library
 interface: analog
 i2c_addresses: []
-logic_voltage: TODO
-pinout:  # TODO: verify names and order against the module silkscreen (names taken from the plant_alarm fixture)
+logic_voltage: "supply 3.3-5.5V with on-board regulator; analog output 0-3.0V per wiki spec table (store page says 1.2-2.5V) (DFRobot SEN0193 wiki)"
+pinout:  # order from schematic v1.0 net list (J1-1 GND, J1-2 VCC, J1-3 output); DFRobot calls the output wire "Signal", AOUT kept for the plant_alarm fixture
   - {pin: GND, function: ground}
   - {pin: VCC, function: power}
   - {pin: AOUT, function: analog}
 gotchas:
-  - text: "Readings depend on soil type and probe depth; the dry threshold must be calibrated by hand. (unverified)"
+  - text: "The board components are not waterproof; insert the probe only up to the marked line."
+    source: "DFRobot SEN0193 wiki, https://wiki.dfrobot.com/sen0193/docs/18037"
+  - text: "Output is inverse to moisture: a higher reading means drier soil."
+    source: "DFRobot SEN0193 wiki, https://wiki.dfrobot.com/sen0193/docs/18037"
+  - text: "Calibrate each unit: record the reading in air (dry) and in water up to the line (wet). Readings also depend on insertion depth and how tightly the soil is packed."
+    source: "DFRobot SEN0193 wiki, https://wiki.dfrobot.com/sen0193/docs/18037"
+  - text: "Cheap clones sold under the same name may use a different timer and regulator; the chip and LCSC number apply to the DFRobot board."
     source: "(unverified)"
-datasheet:
+datasheet:  # no datasheet PDF; the wiki holds the spec table and links the schematic
   path: TODO
-  url: TODO
-key_specs:
+  url: "https://wiki.dfrobot.com/Capacitive_Soil_Moisture_Sensor_SKU_SEN0193"
+key_specs:  # wiki has no page numbers; values are in logic_voltage/gotchas with sources
   - {name: supply_voltage_range, value: TODO, unit: V, page: null}
   - {name: output_voltage_range, value: TODO, unit: V, page: null}
 firmware:  # plain analogRead(), 10-bit raw value; mapping to moisture needs calibration (see gotchas)
