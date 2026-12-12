@@ -1,5 +1,5 @@
 # Ideator uses shared/llm.py and fills ideator.uncovered
-2026-12-12 · KaskasR (with Claude Code) · kasra/ideator-shared-llm · PR #TBD
+2026-12-12 · KaskasR (with Claude Code) · kasra/ideator-shared-llm · PR #20
 
 **Changed:** `ideator/llm.py` now uses `shared.llm` (`settings`, `chat_json`, `ask_json`);
 the copied HTTP helper and the hand-written retry loop are gone. `ideator/core.py`:
