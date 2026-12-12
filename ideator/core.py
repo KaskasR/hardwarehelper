@@ -1,6 +1,6 @@
 """Ideator: pick parts from library/ and suggest features. Pure: no network, no uagents.
 
-Owner A. Writes only ProjectState.ideator (part_choices, feature_ideas).
+Owner A. Writes only ProjectState.ideator (part_choices, feature_ideas, uncovered).
 
 The LLM call itself lives in ideator/llm.py. This module builds the request
 (`catalog_text`, `build_messages`, `ideas_schema`), validates the reply against the
@@ -27,7 +27,6 @@ from shared.schemas import Alternative, FeatureIdea, Issue, PartChoice, ProjectS
 TEAM = "ideator"
 
 MIN_IDEAS, MAX_IDEAS = 2, 3
-UNCOVERED_TITLE = "Not covered by the parts library yet"
 
 
 class IdeasParseError(ValueError):
@@ -179,28 +178,10 @@ def _pick_address(module: Module, given: str) -> str | None:
     raise IdeasParseError(f"{given!r} is not a listed I2C address of {module.id} ({known})")
 
 
-def _uncovered_idea(items: list[str]) -> FeatureIdea:
-    return FeatureIdea(
-        title=UNCOVERED_TITLE,
-        description="The spec asks for these, but no module in the parts library provides "
-        "them yet: " + "; ".join(items) + ".",
-        extra_parts=items,
-        source="LLM",
-    )
-
-
-def retry_messages(
-    messages: list[dict[str, str]], reply: str, error: Exception
-) -> list[dict[str, str]]:
-    """Messages for a second attempt: the bad reply plus what was wrong with it."""
-    fix = f"That reply was rejected: {error}. Reply again with corrected JSON only."
-    return [*messages, {"role": "assistant", "content": reply}, {"role": "user", "content": fix}]
-
-
 def parse_response(text: str, modules: Mapping[str, Module]) -> dict[str, Any]:
     """Validate an LLM reply into ideator-section updates (source="LLM").
 
-    Uncovered spec items become a final "Not covered by the parts library yet" idea.
+    Spec items no module provides, and choices the LLM marks unsuitable, go to `uncovered`.
     """
     match = _FENCE.match(text)
     if match:
@@ -248,9 +229,7 @@ def parse_response(text: str, modules: Mapping[str, Module]) -> dict[str, Any]:
         raise IdeasParseError(f"reply does not match the ideas schema: {exc!r}") from exc
 
     uncovered = list(dict.fromkeys(uncovered))  # dedupe, keep order
-    if uncovered:
-        ideas.append(_uncovered_idea(uncovered))
-    return {"part_choices": parts, "feature_ideas": ideas}
+    return {"part_choices": parts, "feature_ideas": ideas, "uncovered": uncovered}
 
 
 def run(state: ProjectState, feedback: list[Issue]) -> dict[str, Any]:
