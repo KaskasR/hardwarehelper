@@ -15,7 +15,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from builder.bom import build_bom, build_datasheets
+from builder import retry
+from builder.bom import build_bom, build_datasheets, parts
 from builder.firmware import generate_firmware
 from builder.wiring import assign_wiring
 from library.schema import load_all, load_board
@@ -61,7 +62,9 @@ def _fixture_firmware(fid: str) -> Firmware:
 def run(state: ProjectState, feedback: list[Issue]) -> dict[str, Any]:
     """Return updates for the builder section.
 
-    TODO(owner B): react to `feedback` on retries.
+    On a retry, `feedback` holds the Reviewer's errors for the Builder and
+    `state.builder` the rejected attempt; builder/retry.py turns them into changes
+    (move conflicting pins, drop firmware snippets that broke the compile).
     """
     fid = state.fixture_id or DEFAULT_FIXTURE
     choices = state.ideator.part_choices
@@ -70,8 +73,11 @@ def run(state: ProjectState, feedback: list[Issue]) -> dict[str, Any]:
         board = load_board()
         bom = build_bom(choices, modules, board)
         datasheets = build_datasheets(bom, choices, modules)
-        wiring = assign_wiring(bom, choices, modules, board)
-        firmware = generate_firmware(bom, wiring, choices, modules)
+        wiring = retry.reassign_pins(assign_wiring(bom, choices, modules, board), feedback, board)
+        previous = state.builder.firmware
+        drop = retry.snippets_to_drop(feedback, previous, parts(bom, choices, modules))
+        fw_modules = retry.without_snippets(modules, drop)
+        firmware = retry.mark_dropped(generate_firmware(bom, wiring, choices, fw_modules), drop)
     else:
         bom_data = load_json(fid, "bom.json")
         bom = [BomLine.model_validate(b) for b in bom_data["bom"]]
