@@ -17,8 +17,17 @@ Check = Callable[[ProjectState], list[Issue]]
 # Checks run after each team finishes its stage.
 CHECKS_AFTER: dict[str, tuple[Check, ...]] = {
     "questioner": (checks.spec_complete,),
-    "ideator": (checks.parts_valid,),
-    "builder": (checks.wiring_valid, checks.firmware_valid),
+    "ideator": (checks.parts_valid, checks.parts_in_library),
+    "builder": (
+        checks.wiring_valid,
+        checks.parts_powered,
+        checks.pins_capable,
+        checks.module_pins_wired,
+        checks.firmware_valid,
+        checks.libraries_pinned,
+        checks.logic_voltage_unverified,
+        checks.sketch_matches_wiring,
+    ),
 }
 
 
