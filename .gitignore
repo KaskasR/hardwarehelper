@@ -17,6 +17,7 @@ __pycache__/
 htmlcov/
 
 # Build output
+logs/
 build/
 dist/
 **/sketch/build/

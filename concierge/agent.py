@@ -8,15 +8,19 @@ https://innovationlab.fetch.ai/resources/docs/agent-communication/agent-chat-pro
 (AgentChatProtocol 0.3.0, uagents 0.26.1, uagents-core 0.4.12).
 
 Each chat turn goes through concierge/chat.py: it may ask the Questioner's open
-questions first (once), then runs the pipeline in-process and replies with the package.
-Open conversations are kept in the agent's storage, keyed by sender address.
-TODO(owner A): replace the in-process call with Task/Result messages to the team agents
-(addresses from <TEAM>_ADDRESS), keeping per-project state here.
+questions first (once), then designs and replies with the package. Open conversations
+are kept in the agent's storage, keyed by sender address.
+
+CONCIERGE_MODE (in .env):
+  local  (default) run every stage in this process
+  agents           send each stage to the team agents (Task/Result messages); addresses
+                   come from <TEAM>_ADDRESS or are derived from <TEAM>_SEED. Falls back
+                   to local, with a warning, if any address is unknown.
 """
 
 from __future__ import annotations
 
-import asyncio
+import os
 import time
 from datetime import UTC, datetime
 
@@ -31,6 +35,7 @@ from uagents_core.contrib.protocols.chat import (
 )
 
 from concierge import chat, core
+from concierge.remote import AgentRunner, LocalRunner, team_addresses
 from shared.config import agent_settings
 
 
@@ -57,13 +62,30 @@ def save_conversation(storage, sender: str, conv: core.Conversation | None) -> N
         storage.set(_conv_key(sender), conv.model_dump(mode="json"))
 
 
+def concierge_mode() -> str:
+    mode = os.environ.get("CONCIERGE_MODE", "").strip().lower() or "local"
+    if mode not in ("local", "agents"):
+        raise ValueError(f"CONCIERGE_MODE must be 'local' or 'agents', got {mode!r}")
+    return mode
+
+
 def build_agent() -> Agent:
-    settings = agent_settings("concierge")
+    settings = agent_settings("concierge")  # also loads .env
+    addresses = team_addresses() if concierge_mode() == "agents" else None
     agent = Agent(
         **settings.agent_kwargs(),
         description="Describe a device; get parts, wiring and Arduino Uno firmware.",
     )
     chat_proto = Protocol(spec=chat_protocol_spec)
+
+    @agent.on_event("startup")
+    async def announce_mode(ctx: Context) -> None:
+        if addresses:
+            ctx.logger.info(f"mode: agents ({', '.join(addresses)})")
+        elif concierge_mode() == "agents":
+            ctx.logger.warning("mode: agents requested but team addresses unknown; using local")
+        else:
+            ctx.logger.info("mode: local (all stages in this process)")
 
     @chat_proto.on_message(ChatMessage)
     async def handle_message(ctx: Context, sender: str, msg: ChatMessage) -> None:
@@ -76,8 +98,8 @@ def build_agent() -> Agent:
             return  # session start/end markers etc.
         ctx.logger.info(f"chat from {sender}: {prompt!r}")
         conv = load_conversation(ctx.storage, sender)
-        # The pipeline blocks on HTTP; keep the agent's event loop responsive.
-        reply, conv = await asyncio.to_thread(chat.respond, conv, prompt, time.time())
+        runner = AgentRunner(ctx, addresses) if addresses else LocalRunner()
+        reply, conv = await chat.respond(conv, prompt, time.time(), runner)
         save_conversation(ctx.storage, sender, conv)
         ctx.logger.info(f"replied to {sender} ({'waiting for answers' if conv else 'done'})")
         content = [TextContent(type="text", text=reply.text)]

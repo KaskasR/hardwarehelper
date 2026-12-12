@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import pytest
@@ -10,6 +11,15 @@ from shared.schemas import QuestionChoices, Spec
 
 QUESTION = "Will it be used indoors or outdoors?"
 OPTIONS = ["Indoors", "Outdoors"]
+
+
+def respond(*args, **kwargs):
+    """Run the async chat turn on a private loop (keeps the thread's loop untouched)."""
+    loop = asyncio.new_event_loop()
+    try:
+        return loop.run_until_complete(chat.respond(*args, **kwargs))
+    finally:
+        loop.close()
 
 
 class Recorder:
@@ -56,14 +66,14 @@ def rec(monkeypatch):
 
 
 def test_clear_request_designs_immediately(rec):
-    reply, conv = chat.respond(None, "temperature display with an OLED", now=0)
+    reply, conv = respond(None, "temperature display with an OLED", now=0)
     assert conv is None
     assert reply.text.startswith("# Circuit design: temperature display with an OLED")
     assert len(rec.questioner_prompts) == 1 and rec.ideator_calls == 1
 
 
 def test_open_questions_are_asked_first(rec):
-    reply, conv = chat.respond(None, "@agent1abc vague temperature display", now=100)
+    reply, conv = respond(None, "@agent1abc vague temperature display", now=100)
     assert QUESTION in reply.text and "skip" in reply.text
     assert conv is not None and conv.questions == [QUESTION]
     assert conv.prompt == "vague temperature display" and conv.updated_at == 100
@@ -71,8 +81,8 @@ def test_open_questions_are_asked_first(rec):
 
 
 def test_answers_rerun_with_request_plus_answers(rec):
-    _, conv = chat.respond(None, "vague temperature display", now=0)
-    reply, conv = chat.respond(conv, "Indoors, in my bedroom", now=60)
+    _, conv = respond(None, "vague temperature display", now=0)
+    reply, conv = respond(conv, "Indoors, in my bedroom", now=60)
     assert conv is None
     assert reply.text.startswith("# Circuit design: vague temperature display\n")
     assert "answered spec" in reply.text
@@ -83,36 +93,36 @@ def test_answers_rerun_with_request_plus_answers(rec):
 def test_never_asks_twice(rec, monkeypatch):
     """Even if the second spec still has open questions, the design is delivered."""
     monkeypatch.setattr(core, "ANSWERS_HEADER", "header-the-fake-never-matches")
-    _, conv = chat.respond(None, "vague temperature display", now=0)
-    reply, conv = chat.respond(conv, "no idea", now=60)
+    _, conv = respond(None, "vague temperature display", now=0)
+    reply, conv = respond(conv, "no idea", now=60)
     assert conv is None and reply.text.startswith("# Circuit design")
 
 
 def test_skip_uses_first_spec_without_rerunning_questioner(rec):
-    _, conv = chat.respond(None, "vague temperature display", now=0)
-    reply, conv = chat.respond(conv, "Just build it!", now=60)
+    _, conv = respond(None, "vague temperature display", now=0)
+    reply, conv = respond(conv, "Just build it!", now=60)
     assert conv is None
     assert "first spec" in reply.text
     assert len(rec.questioner_prompts) == 1
 
 
 def test_start_over(rec):
-    _, conv = chat.respond(None, "vague temperature display", now=0)
-    reply, conv = chat.respond(conv, "start over", now=60)
+    _, conv = respond(None, "vague temperature display", now=0)
+    reply, conv = respond(conv, "start over", now=60)
     assert reply.text == core.RESET_TEXT and conv is None
 
 
 def test_expired_conversation_is_a_new_request(rec):
-    _, conv = chat.respond(None, "vague temperature display", now=0)
+    _, conv = respond(None, "vague temperature display", now=0)
     later = core.CONVERSATION_TTL_S + 1
-    reply, conv = chat.respond(conv, "plant moisture alarm with a buzzer", now=later)
+    reply, conv = respond(conv, "plant moisture alarm with a buzzer", now=later)
     assert reply.text.startswith("# Circuit design: plant moisture alarm with a buzzer")
     assert conv is None
 
 
 def test_empty_message_keeps_conversation(rec):
-    _, conv = chat.respond(None, "vague temperature display", now=0)
-    reply, kept = chat.respond(conv, "@agent1abc", now=10)
+    _, conv = respond(None, "vague temperature display", now=0)
+    reply, kept = respond(conv, "@agent1abc", now=10)
     assert reply.text == core.HELP_TEXT and kept == conv
 
 
@@ -121,12 +131,12 @@ def test_errors_become_friendly_replies(monkeypatch):
         raise RuntimeError("network down")
 
     monkeypatch.setattr(pipeline, "run", boom)
-    reply, conv = chat.respond(None, "temperature display", now=0)
+    reply, conv = respond(None, "temperature display", now=0)
     assert reply.text.startswith("Sorry, something went wrong") and conv is None
 
 
 def test_questions_come_with_a_card(rec):
-    reply, conv = chat.respond(None, "vague temperature display", now=0)
+    reply, conv = respond(None, "vague temperature display", now=0)
     assert "(Indoors / Outdoors)" in reply.text
     meta = reply.card
     assert meta["card_kind"] == "custom" and meta["card_protocol_version"] == "1"
@@ -136,21 +146,21 @@ def test_questions_come_with_a_card(rec):
 
 
 def test_card_submit_json_becomes_answers(rec):
-    _, conv = chat.respond(None, "vague temperature display", now=0)
+    _, conv = respond(None, "vague temperature display", now=0)
     clicked = json.dumps({"q1": "Outdoors", "other": "battery", "action": core.CARD_SUBMIT})
-    reply, conv = chat.respond(conv, "@agent1abc " + clicked, now=10)
+    reply, conv = respond(conv, "@agent1abc " + clicked, now=10)
     assert conv is None and "answered spec" in reply.text
     second = rec.questioner_prompts[-1]
     assert f"{QUESTION} -> Outdoors" in second and "Also: battery" in second
 
 
 def test_card_skip_click(rec):
-    _, conv = chat.respond(None, "vague temperature display", now=0)
-    reply, conv = chat.respond(conv, json.dumps({"q1": "", "action": core.CARD_SKIP}), now=10)
+    _, conv = respond(None, "vague temperature display", now=0)
+    reply, conv = respond(conv, json.dumps({"q1": "", "action": core.CARD_SKIP}), now=10)
     assert conv is None and "first spec" in reply.text
     assert len(rec.questioner_prompts) == 1
 
 
 def test_design_replies_have_no_card(rec):
-    reply, _ = chat.respond(None, "temperature display with an OLED", now=0)
+    reply, _ = respond(None, "temperature display with an OLED", now=0)
     assert reply.card is None
