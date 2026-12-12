@@ -6,7 +6,7 @@ breakout:
   name: "Active buzzer module"
   buy_link: TODO
 chip: TODO
-lcsc: C_TODO
+lcsc: C_TODO  # C_TODO: chip unknown; no vendor source names the buzzer on a generic 3-pin module (checked 2026-12-12). 5V 12mm active buzzer candidates: C2891352, C1122355, C781860 (all Extended)
 jlcpcb_class: TODO
 arduino_library: null  # driven with digitalWrite(), no library
 interface: digital

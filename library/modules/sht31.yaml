@@ -5,8 +5,8 @@ breakout:
   name: "SHT31 temperature/humidity breakout"
   buy_link: TODO
 chip: SHT31
-lcsc: C_TODO
-jlcpcb_class: TODO
+lcsc: C80862  # SHT31-DIS-B2.5kS (Sensirion, DFN-8-EP(2.5x2.5)); https://jlcpcb.com/partdetail/Sensirion-SHT31_DIS_B25kS/C80862, checked 2026-12-12 (lcsc.com page did not load)
+jlcpcb_class: extended  # https://jlcpcb.com/partdetail/C80862, checked 2026-12-12
 arduino_library:
   name: Adafruit SHT31 Library
   version: "2.2.2"
