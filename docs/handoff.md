@@ -12,6 +12,16 @@ reading the last 5 entries. Keep entries short and concrete.
 
 -->
 
+## 2026-12-12 · Andrewwang1003 (with Claude Code) · andrewwang/pipeline-compile
+**Changed (co-owned, needs Kasra's review):** `pipeline.py`'s builder stage is now
+`build_and_compile`: `builder_core.run`, then `compile_firmware`. Every builder run
+(including retries) compiles, so a failed compile goes back to the Builder via the
+Reviewer, and the CLI/Concierge show `compile: ok`. Two tests in `tests/test_pipeline.py`.
+**Broken / known issues:**
+- Pipeline runs now take a few seconds longer locally (arduino-cli); CI's python job has
+  no arduino-cli, so there it stays `not_run` (warning) and the compile test skips.
+**Next:** B: Builder output from the library; generated firmware.
+
 ## 2026-12-12 · Andrewwang1003 (with Claude Code) · andrewwang/builder-compile
 **Changed:** New `builder/compile.py`: `compile_firmware(fw)` writes the sketch to a temp
 folder, runs `arduino-cli compile --fqbn arduino:avr:uno`, and returns a copy with

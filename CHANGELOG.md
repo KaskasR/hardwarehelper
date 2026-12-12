@@ -4,6 +4,8 @@ Add new lines under **Unreleased** (don't edit other lines; avoids merge conflic
 
 ## Unreleased
 
+- Pipeline compiles the Builder's firmware; compile failures go back to the Builder.
+
 - Builder compiles firmware with arduino-cli (`builder/compile.py`), called from the Builder agent.
 
 ## v0.1.0 — 2026-12-12

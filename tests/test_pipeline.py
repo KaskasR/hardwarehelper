@@ -1,3 +1,5 @@
+import shutil
+
 import pytest
 
 import pipeline
@@ -95,3 +97,24 @@ def test_builder_issue_reruns_only_builder():
         teams=(("questioner", q), ("ideator", ideator_core.run), ("builder", b)),
     )
     assert counts == {"questioner": 1, "builder": 2}
+
+
+@pytest.mark.skipif(shutil.which("arduino-cli") is None, reason="arduino-cli not installed")
+def test_default_pipeline_compiles_firmware():
+    state = pipeline.run("plant moisture alarm with a buzzer", project_id="test")
+    assert state.builder.firmware.compile_status == "ok", state.builder.firmware.compiler_output
+
+
+def test_compile_failure_sends_work_back_to_builder(monkeypatch):
+    calls = {"n": 0}
+
+    def failing_compile(fw):
+        calls["n"] += 1
+        return fw.model_copy(update={"compile_status": "failed", "compiler_output": "boom"})
+
+    monkeypatch.setattr(pipeline, "compile_firmware", failing_compile)
+    with pytest.raises(pipeline.PipelineFailed) as exc:
+        pipeline.run("temperature display with an OLED")
+    assert exc.value.stage == "builder"
+    assert calls["n"] == 1 + pipeline.MAX_RETRIES
+    assert any(i.check == "firmware_valid" for i in exc.value.issues)
