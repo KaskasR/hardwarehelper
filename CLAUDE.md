@@ -58,8 +58,8 @@ Key files:
 ## How to run
 
 ```bash
-uv sync                                                         # install
-cp .env.example .env                                            # then set DEV_NAME + seeds
+./scripts/setup.sh                                              # deps + private .env + Arduino libs
+./scripts/run_agents.sh                                         # all five agents (CONCIERGE_MODE=agents)
 uv run pytest                                                   # all tests
 uv run pytest builder                                           # one team's tests
 uv run ruff check && uv run ruff format .                       # lint + format

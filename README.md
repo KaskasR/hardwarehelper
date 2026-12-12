@@ -27,42 +27,54 @@ other four. Agents run on the team's machine, so they answer while it's online.
 
 Concierge on Agentverse: https://agentverse.ai/agents/details/agent1qdzfju0sapzjzs7jfxy828hmdl8lnk8k4y9vu0vlsfy2lmcu499yys9xc9k/profile
 
-## Setup
+## Run it yourself
 
-Requires [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 for you).
-Compiling sketches also needs [arduino-cli](https://arduino.github.io/arduino-cli/).
+Needs [uv](https://docs.astral.sh/uv/) (`brew install uv`; it installs Python 3.12 for
+you). Optional: [arduino-cli](https://arduino.github.io/arduino-cli/) (`brew install
+arduino-cli`) so the firmware is compiled. Optional: an
+[ASI:One API key](https://asi1.ai) for LLM-designed specs and parts; without one the
+agents fall back to built-in demo data.
 
 ```bash
 git clone https://github.com/KaskasR/hardwarehelper.git && cd hardwarehelper
-uv sync
-cp .env.example .env    # set DEV_NAME and one random seed per agent
+./scripts/setup.sh        # deps, a private .env with fresh seeds, Arduino libraries
+./scripts/run_agents.sh   # starts all five agents; keep this window open
 ```
 
-## Run
+Then, once:
+
+1. Open the **Agent inspector** link printed in `logs/concierge.log` → **Connect** →
+   **Mailbox**. Restart `run_agents.sh` (Ctrl+C, run it again).
+2. On [agentverse.ai](https://agentverse.ai) → **Agents** → `concierge-dev-<your name>` →
+   **Chat with Agent**, and send *temperature display with an OLED*.
+
+Your copy gets its own agents (new seeds = new addresses); the addresses in the table
+above are the team's running instance.
+
+## Develop
 
 ```bash
-# Whole pipeline in-process, no agents or network (uses demo fixtures for now)
-uv run python -m pipeline "temperature display with an OLED"
-
-# Tests and lint
-uv run pytest
-uv run ruff check
-
-# One agent (concierge | questioner | ideator | builder | reviewer)
-uv run python -m concierge.agent
-# then open the Agent Inspector link from the log -> Connect -> Mailbox
-
-# Compile the fixture sketches for the Uno
-./scripts/arduino_setup.sh && ./scripts/compile_fixtures.sh
+uv run pytest                                                  # all tests (no network)
+uv run ruff check && uv run ruff format .                      # lint + format
+uv run python -m pipeline "temperature display with an OLED"  # whole flow, one process
+uv run python -m concierge.agent                               # one agent (any team name)
+./scripts/compile_fixtures.sh                                  # compile the demo sketches
+uv run python scripts/chat_client.py "an alarm" "skip"       # chat with a running Concierge from the terminal
 ```
 
-Deploying all five agents to one server: see [deploy/README.md](deploy/README.md).
-Contributing (humans and AI assistants): see [CLAUDE.md](CLAUDE.md).
+`CONCIERGE_MODE` in `.env`: `agents` (setup default) sends each stage to the team agents;
+`local` runs every stage inside the Concierge. Server deployment: [deploy/](deploy/).
+Contributing (humans and AI assistants): [CLAUDE.md](CLAUDE.md).
 
 ## Status
 
-v0.1.0 is a scaffold: every agent returns canned fixture data (marked `FIXTURE`, with
-`C_TODO` part numbers and no prices). Real logic lands during build week.
+All five agents do real work: the Questioner writes the spec with the ASI:One LLM and asks
+follow-up questions (as an interactive card) when a request is vague; the Ideator picks
+modules from the curated parts library; the Builder produces the BOM, wiring and Arduino
+Uno firmware and compiles it with arduino-cli; the Reviewer checks every handoff in plain
+code. Not done yet: live LCSC prices/stock (part numbers are filled where verified,
+`C_TODO` otherwise), and the parts library covers a limited set of modules (anything else
+is reported as "not covered").
 
 ## Pre-existing code
 
