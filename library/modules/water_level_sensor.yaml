@@ -1,0 +1,40 @@
+id: water_level_sensor
+name: Water level / water drop sensor module (analog, exposed traces, Keyestudio KS0048)
+category: sensor
+breakout:
+  name: "Keyestudio KS0048 Water Sensor"  # docs title "KS0048 keyestudio Water Sensor"; https://docs.keyestudio.com/projects/KS0048/en/latest/docs/KS0048.html
+  buy_link: TODO  # the KS0048 docs page has no buy link
+chip: TODO  # KS0048 docs name no IC; the sensing area is "an array of traces of exposed parallel wires" (section 1. Introduction)
+lcsc: C_TODO  # C_TODO: vendor names no IC on the board (bare PCB traces), so there is no bare chip to match. Checked 2026-12-12: Keyestudio KS0048 docs page
+jlcpcb_class: TODO
+arduino_library: null  # read with analogRead(), no library
+interface: analog
+i2c_addresses: []
+logic_voltage: "Operating voltage DC5V, operating current <20mA, analog output (Keyestudio KS0048 docs, section 2. Specification, https://docs.keyestudio.com/projects/KS0048/en/latest/docs/KS0048.html)"
+pinout:  # silkscreen "- + S" (left to right) in the KS0048 docs images media/wps1.png and media/wps2.png (section 3. Connection Diagram: - -> GND, + -> 5V, S -> A0). Named GND/VCC here for "-"/"+": Last Minute Engineers water level tutorial, "+ (VCC) pin provides power", "- (GND) is the ground pin", "S (Signal) is the analog output pin"
+  - {pin: GND, function: ground}
+  - {pin: VCC, function: power}
+  - {pin: S, function: analog}
+gotchas:
+  - text: "The exposed traces corrode quickly when the sensor is powered all the time while wet. To extend its life, power it only while taking a reading (e.g. feed + from a digital pin set HIGH just before analogRead); this design wires + to 5V for simplicity."
+    source: "Last Minute Engineers, How Water Level Sensor Works and Interface it with Arduino, https://lastminuteengineers.com/water-level-sensor-arduino-tutorial/ (sections on corrosion and powering the sensor only when needed)"
+  - text: "Raw 0-1023 analogRead value, not a level in mm; higher water level gives a higher reading. Readings vary with the type of water, so calibrate in your own setup."
+    source: "Last Minute Engineers water level tutorial, https://lastminuteengineers.com/water-level-sensor-arduino-tutorial/ (\"the higher the water level, the higher the output voltage\"; \"readings may vary depending on the type of water\")"
+  - text: "Only the trace area (40mm x 16mm detection area) should get wet; keep the header and the components near it dry. (unverified)"
+    source: "(unverified); detection area from Keyestudio KS0048 docs, section 2. Specification"
+  - text: "Rated working temperature 10-30 C and humidity 10%-90% without condensation."
+    source: "Keyestudio KS0048 docs, section 2. Specification, https://docs.keyestudio.com/projects/KS0048/en/latest/docs/KS0048.html"
+datasheet:  # no datasheet PDF; the vendor docs page holds the spec list
+  path: TODO
+  url: "https://docs.keyestudio.com/projects/KS0048/en/latest/docs/KS0048.html"
+key_specs:  # docs page has no page numbers; values are in logic_voltage and gotchas with source
+  - {name: supply_voltage, value: TODO, unit: V, page: null}
+  - {name: supply_current_max, value: TODO, unit: mA, page: null}
+firmware:  # plain analogRead(), 10-bit raw value; uncalibrated (see gotchas)
+  readings:
+    - name: water
+      label: Water
+      expr: "analogRead({PIN_S})"
+      unit: raw
+      decimals: 0
+      calibrate: "Note the reading with the sensor dry and at the water level that should trigger; the KS0048 example uses 700 as its alarm value, but readings vary with water type (Keyestudio KS0048 docs section 4. Sample Code; Last Minute Engineers water level tutorial)."

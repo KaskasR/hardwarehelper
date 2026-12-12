@@ -1,0 +1,40 @@
+id: tilt_switch_module
+name: Digital tilt switch module (DFRobot Gravity Digital Tilt Sensor DFR0028)
+category: sensor
+ref_prefix: U
+breakout:
+  name: "DFRobot Gravity: Digital Tilt Sensor, SKU DFR0028"
+  buy_link: "https://www.dfrobot.com/product-77.html"
+chip: TODO  # no switch MPN on the DFR0028 wiki or product page; the wiki calls it "a mercury-based switch" while the product page describes a ball switch, so even the switch type is unconfirmed
+lcsc: C_TODO  # C_TODO: no MPN for the tilt switch on https://wiki.dfrobot.com/Digital_Tilt_Sensor_SKU_DFR0028 or https://www.dfrobot.com/product-77.html (checked 2026-12-12)
+jlcpcb_class: TODO
+arduino_library: null  # read with digitalRead(), no library
+interface: digital  # DFRobot product 77 page spec list: "Interface: Digital"
+i2c_addresses: []
+logic_voltage: "3.3V to 5V supply (DFRobot product 77 page spec list, \"Supply Voltage: 3.3V to 5V\", https://www.dfrobot.com/product-77.html)"
+pinout:  # wiki "Pinout" section: 1 Input, 2 Power, 3 GND (https://wiki.dfrobot.com/Digital_Tilt_Sensor_SKU_DFR0028); names below are ours: Input -> SIG, Power -> VCC
+  - {pin: SIG, function: digital}
+  - {pin: VCC, function: power}
+  - {pin: GND, function: ground}
+gotchas:
+  - text: "Polarity: the official example reads HIGH as tilted ('Turn on LED when the sensor is tilted') and LOW as not triggered, so 1 = tilted, 0 = level. The page gives no electrical definition of the levels."
+    source: "DFRobot wiki, Example Code for Arduino-Tilt Control LED, https://wiki.dfrobot.com/dfr0028/docs/17253"
+  - text: "The example uses pinMode INPUT (no internal pull-up)."
+    source: "DFRobot wiki, Example Code for Arduino-Tilt Control LED, https://wiki.dfrobot.com/dfr0028/docs/17253"
+  - text: "It is an on/off switch, not an angle sensor: it reports tilted or level only, and the trip angle is not adjustable (adjustability part unverified)."
+    source: "DFRobot product 77 page (\"ball that make contact with the pins when the case is upright\"), https://www.dfrobot.com/product-77.html; non-adjustable angle (unverified, from an unofficial wiki mirror FAQ)"
+  - text: "Strong vibration can make the output chatter; debounce or average several reads if it matters. (unverified)"
+    source: "(unverified)"
+  - text: "The official wiki calls the switch mercury-based while the product page describes a ball; check before using it where mercury is a concern."
+    source: "https://wiki.dfrobot.com/Digital_Tilt_Sensor_SKU_DFR0028 vs https://www.dfrobot.com/product-77.html"
+datasheet:  # no datasheet PDF; the DFRobot wiki and product page hold the facts
+  path: TODO
+  url: "https://wiki.dfrobot.com/Digital_Tilt_Sensor_SKU_DFR0028"
+key_specs:  # product page has no page numbers; supply range is in logic_voltage with its source
+  - {name: supply_voltage_range, value: TODO, unit: V, page: null}
+  - {name: trip_angle, value: TODO, unit: deg, page: null}
+firmware:  # per DFRobot example (https://wiki.dfrobot.com/dfr0028/docs/17253): pinMode INPUT, HIGH = tilted; 1 = tilted
+  setup: |
+    pinMode({PIN_SIG}, INPUT);
+  readings:
+    - {name: tilt, label: Tilt, expr: "digitalRead({PIN_SIG})", unit: "", decimals: 0}
