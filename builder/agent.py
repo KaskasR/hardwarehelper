@@ -3,6 +3,7 @@
 Run: uv run python -m builder.agent
 Needs BUILDER_SEED, plus DEV_NAME in dev (see .env.example).
 Receives messages.Task, replies messages.Result with updates for the builder section.
+Tasks from anyone but the Concierge are ignored (builder/allowlist.py).
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from typing import Any
 from uagents import Agent, Context
 
 from builder import core
+from builder.allowlist import SenderPolicy, sender_policy
 from builder.compile import compile_firmware
 from builder.lcsc import enrich_bom, priced_count
 from shared import messages
@@ -43,12 +45,21 @@ def apply_lcsc(updates: dict[str, Any], **kw) -> int:
     return priced
 
 
-def build_agent() -> Agent:
+def build_agent(policy: SenderPolicy | None = None) -> Agent:
     settings = agent_settings("builder")
+    policy = policy or sender_policy()
     agent = Agent(**settings.agent_kwargs(), description="Builder team, Circuit Design Agent")
+
+    @agent.on_event("startup")
+    async def log_policy(ctx: Context) -> None:
+        level, line = policy.startup_message()
+        getattr(ctx.logger, level)(line)
 
     @agent.on_message(model=messages.Task, replies=messages.Result)
     async def handle_task(ctx: Context, sender: str, msg: messages.Task) -> None:
+        if not policy.accepts(sender):
+            ctx.logger.warning(policy.rejection_message(sender))
+            return
         state, feedback = messages.decode_task(msg)
         ctx.logger.info(f"task for project {state.project_id} ({len(feedback)} feedback issues)")
         updates = core.run(state, feedback)
