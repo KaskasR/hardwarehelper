@@ -1,5 +1,5 @@
 # Library: six more no-library modules
-2026-12-12 · andrewwang · andrewwang/library-more-modules · PR #TBD
+2026-12-12 · Andrewwang1003 (with Claude Code) · andrewwang/library-more-modules
 
 **Changed:** new `library/modules/` entries, all `arduino_library: null` (core functions only),
 each with a firmware snippet, VCC/GND pins and vendor citations:

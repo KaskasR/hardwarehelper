@@ -20,6 +20,8 @@ MODULE_IDS = [
     "push_button",
     "led",
     "photoresistor_module",
+    "servo_sg90",
+    "ds18b20",
     "hc_sr04_ultrasonic",
     "potentiometer_module",
     "sound_sensor_module",
