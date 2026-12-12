@@ -1,5 +1,5 @@
 # Docs accuracy pass
-2026-12-12 · Andrew Wang · andrewwang/docs-accuracy · PR #TBD
+2026-12-12 · Andrew Wang · andrewwang/docs-accuracy · PR #49
 
 **Changed:** docs only, no code.
 - `README.md`: intro says LCSC part numbers where verified, prices/stock via the LCSC
