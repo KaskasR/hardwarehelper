@@ -32,11 +32,15 @@ class AgentSettings(BaseModel):
     seed: str
     port: int
     mailbox: bool
+    endpoint: str | None = None  # set when not using a mailbox
     env: Literal["dev", "prod"]
 
     def agent_kwargs(self) -> dict:
         """Keyword arguments for uagents.Agent(...)."""
-        return {"name": self.name, "seed": self.seed, "port": self.port, "mailbox": self.mailbox}
+        kwargs = {"name": self.name, "seed": self.seed, "port": self.port, "mailbox": self.mailbox}
+        if self.endpoint:
+            kwargs["endpoint"] = [self.endpoint]
+        return kwargs
 
 
 def _env(environ: Mapping[str, str] | None) -> Mapping[str, str]:
@@ -74,11 +78,44 @@ def agent_settings(team: str, environ: Mapping[str, str] | None = None) -> Agent
 
     port_raw = env.get(f"{team.upper()}_PORT", "").strip()  # blank in .env = default
     port = int(port_raw) if port_raw else DEFAULT_PORTS[team]
-    mailbox_raw = env.get("AGENT_MAILBOX", "").strip().lower() or "true"
-    mailbox = mailbox_raw in ("1", "true", "yes")
-    return AgentSettings(team=team, name=name, seed=seed, port=port, mailbox=mailbox, env=mode)
+    mailbox = _mailbox(team, env)
+    endpoint = None
+    if not mailbox:
+        host = env.get("AGENT_HOST", "").strip() or "127.0.0.1"
+        endpoint = f"http://{host}:{port}/submit"
+    return AgentSettings(
+        team=team, name=name, seed=seed, port=port, mailbox=mailbox, endpoint=endpoint, env=mode
+    )
+
+
+# Only the Concierge must be reachable from outside (ASI:One), so only it uses an
+# Agentverse mailbox by default. Team agents listen on a local endpoint; all five run on
+# one machine (laptop in dev, the server in prod).
+DEFAULT_MAILBOX = {name: name == "concierge" for name in AGENTS}
+
+
+def _mailbox(team: str, env: Mapping[str, str]) -> bool:
+    """<TEAM>_MAILBOX, else AGENT_MAILBOX (all agents), else DEFAULT_MAILBOX."""
+    for var in (f"{team.upper()}_MAILBOX", "AGENT_MAILBOX"):
+        raw = env.get(var, "").strip().lower()
+        if raw:
+            return raw in ("1", "true", "yes")
+    return DEFAULT_MAILBOX[team]
 
 
 def agent_address(team: str, environ: Mapping[str, str] | None = None) -> str | None:
-    """Address of another agent (<TEAM>_ADDRESS), for when the Concierge calls teams."""
-    return _env(environ).get(f"{team.upper()}_ADDRESS") or None
+    """Address of another agent, for when the Concierge calls teams.
+
+    <TEAM>_ADDRESS if set; otherwise derived from <TEAM>_SEED (an agent's address is a
+    pure function of its seed), which works whenever all agents share one .env.
+    """
+    env = _env(environ)
+    explicit = env.get(f"{team.upper()}_ADDRESS", "").strip()
+    if explicit:
+        return explicit
+    seed = env.get(f"{team.upper()}_SEED", "").strip()
+    if not seed:
+        return None
+    from uagents_core.identity import Identity  # local import: keep config light
+
+    return Identity.from_seed(seed, 0).address
