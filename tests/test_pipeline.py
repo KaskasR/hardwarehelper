@@ -144,3 +144,35 @@ def test_resume_unknown_stage():
     state = pipeline.run("temperature display", stop_after="questioner")
     with pytest.raises(ValueError):
         pipeline.resume(state, start_at="nope")
+
+
+def test_resume_async_with_custom_transport():
+    """The Concierge's remote mode plugs in its own call_team/review; same retry rule."""
+    import asyncio
+
+    from reviewer import core as reviewer_core
+
+    calls = []
+    fns = {
+        "questioner": questioner_core.run,
+        "ideator": ideator_core.run,
+        "builder": builder_core.run,
+    }
+
+    async def call_team(stage, state, feedback):
+        calls.append(stage)
+        return fns[stage](state, feedback)
+
+    async def review(stage, state):
+        return reviewer_core.review(stage, state)
+
+    from concierge import core as concierge_core
+
+    start = concierge_core.new_project("temperature display with an OLED", project_id="t")
+    state = asyncio.run(
+        pipeline.resume_async(
+            start, order=["questioner", "ideator", "builder"], call_team=call_team, review=review
+        )
+    )
+    assert calls == ["questioner", "ideator", "builder"]
+    assert state.builder.bom and state.questioner.spec
