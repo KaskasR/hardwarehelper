@@ -83,6 +83,13 @@ async def respond(
 async def _start(prompt: str, now: float, runner: Runner) -> Turn:
     try:
         state = await runner.run(prompt, stop_after="questioner")
+    except pipeline.PipelineFailed as exc:
+        # A vague request can fail review ("no inputs and no outputs") precisely because
+        # the Questioner is waiting for the user's answers. Ask them instead of failing.
+        spec = exc.state.questioner.spec
+        if not (spec and spec.open_questions):
+            return core.Reply(text=_error_reply(exc)), None
+        state = exc.state
     except Exception as exc:
         return core.Reply(text=_error_reply(exc)), None
 

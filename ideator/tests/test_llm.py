@@ -201,3 +201,9 @@ def test_pipeline_runs_with_fake_llm(monkeypatch):
     ]
     state = pipeline.run("temperature display with an OLED", teams=teams)
     assert [p.source for p in state.ideator.part_choices] == ["LLM", "LLM"]
+
+
+def test_uncovered_dedupe_ignores_case_and_spacing():
+    fake = FakeLLM(_reply(uncovered=["Real-time clock", "real-time  clock ", "Motor driver"]))
+    state = apply_result(_state(), core.TEAM, llm.run(_state(), [], complete=fake))
+    assert state.ideator.uncovered == ["Real-time clock", "Motor driver"]
