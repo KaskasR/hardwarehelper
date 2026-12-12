@@ -23,5 +23,5 @@
 
 ## Handoff
 
-- [ ] Added a `docs/handoff.md` entry (what changed, what's broken, what's next)
-- [ ] Added a line under `## Unreleased` in `CHANGELOG.md` if user-visible
+- [ ] Added a new note `docs/handoff/YYYY-MM-DD-HHMM-<branch>.md` (what changed, what's broken, what's next)
+- [ ] Did **not** edit `CHANGELOG.md` or `docs/handoff.md` (written at release time)
