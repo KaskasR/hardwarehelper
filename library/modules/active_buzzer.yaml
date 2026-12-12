@@ -6,7 +6,7 @@ breakout:
   name: "Active buzzer module"
   buy_link: TODO
 chip: TODO
-lcsc: C_TODO  # C_TODO: chip unknown; no vendor source names the buzzer on a generic 3-pin module (checked 2026-12-12). 5V 12mm active buzzer candidates: C2891352, C1122355, C781860 (all Extended)
+lcsc: C_TODO  # C_TODO: no vendor names the buzzer part. Checked 2026-12-12: Seeed Grove Buzzer 107020000 (active, but 4-pin, schematic gives no MPN), DFRobot DFR0032 (passive), Keyestudio KS0018 / Iduino SE047 (no parts named). 5V 12mm active buzzer candidates: C2891352, C1122355, C781860 (all Extended)
 jlcpcb_class: TODO
 arduino_library: null  # driven with digitalWrite(), no library
 interface: digital
