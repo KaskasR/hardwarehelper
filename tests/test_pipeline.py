@@ -95,3 +95,34 @@ def test_builder_issue_reruns_only_builder():
         teams=(("questioner", q), ("ideator", ideator_core.run), ("builder", b)),
     )
     assert counts == {"questioner": 1, "builder": 2}
+
+
+def test_pipeline_uses_llm_spec(monkeypatch):
+    """With a (fake) LLM, the questioner stage's spec flows through the whole pipeline."""
+    import json
+
+    from questioner import llm as questioner_llm
+
+    reply = json.dumps(
+        {
+            "summary": "LLM-made spec",
+            "power": "USB 5V",
+            "inputs": ["temperature sensor"],
+            "outputs": ["OLED display"],
+            "requirements": [],
+            "open_questions": [],
+            "assumptions": [],
+        }
+    )
+
+    def questioner(state, feedback):
+        return questioner_llm.run(state, feedback, complete=lambda _messages: reply)
+
+    teams = (
+        ("questioner", questioner),
+        ("ideator", ideator_core.run),
+        ("builder", builder_core.run),
+    )
+    state = pipeline.run("temperature display with an OLED", teams=teams)
+    assert state.questioner.spec.summary == "LLM-made spec"
+    assert state.questioner.spec.source == "LLM"
