@@ -4,6 +4,7 @@ Add new lines under **Unreleased** (don't edit other lines; avoids merge conflic
 
 ## Unreleased
 
+- Builder: BOM, datasheet facts and wiring are built from the parts library and Uno board file.
 - Library: Uno board pin file, soil-moisture and buzzer modules, typed pin functions.
 
 ## v0.1.0 — 2026-12-12

@@ -12,6 +12,21 @@ reading the last 5 entries. Keep entries short and concrete.
 
 -->
 
+## 2026-12-12 · Andrewwang1003 (with Claude Code) · andrewwang/builder-from-library
+**Changed:** Builder builds the BOM, datasheet facts and wiring from `ideator.part_choices`
++ `library/` + the board file (new `builder/bom.py`, `builder/wiring.py`); `core.run`
+falls back to fixtures only when there are no part choices. Refs: board `U1`, then
+`<ref_prefix><n>` (U from 2). Pins: rails 5V/GND, I2C on the board's SDA/SCL (A4/A5),
+analog/digital/PWM from one shared pool (A4/A5 reserved when I2C is used, D0/D1 skipped).
+Quotes built from the library are labelled `LIBRARY` (were mislabelled `LIVE`).
+**Broken / known issues:**
+- Firmware is still the fixture sketch: plant_alarm's buzzer is wired to D2, the sketch says 8
+  (Reviewer warning once the reviewer-checks PR lands). Generated firmware fixes this.
+- SPI/UART/OneWire pins are not wired yet; power always goes to 5V (logic voltages unverified).
+- For Kasra: the package header still says "Demo data (fixture …)" though BOM/wiring now
+  come from the library (`concierge/core.py` `render_package`).
+**Next:** B: generated firmware from wiring + library snippets; LCSC lookup.
+
 ## 2026-12-12 · Andrewwang1003 (with Claude Code) · andrewwang/library-contract
 **Changed:** `library/schema.py`: `Pin.function` is now `shared.schemas.Signal` (same names
 as `WiringRow.signal`); optional `ref_prefix` (default `U`) names BOM refs; new `Board`
