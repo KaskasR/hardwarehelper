@@ -1,0 +1,46 @@
+id: relay_module
+name: Relay module (single channel, 5V, DFRobot DFR0017)
+category: actuator
+ref_prefix: K
+breakout:
+  name: "DFRobot DFR0017 Gravity: Digital 5A Relay Module for Arduino"
+  buy_link: "https://www.dfrobot.com/product-64.html"
+chip: G5LA  # DFR0017 wiki spec list: "Omron G5LA high-quality relay" (https://wiki.dfrobot.com/Relay_Module__Arduino_Compatible___SKU__DFR0017_); family only, exact coil-voltage MPN not stated. Product page (V3.1) does not name the relay.
+lcsc: C_TODO  # C_TODO: wiki names only the Omron G5LA family, not a full MPN (coil voltage variant unknown), so no bare-part listing can be matched. Not searched on lcsc.com/jlcpcb.com, 2026-12-12
+jlcpcb_class: TODO
+arduino_library: null  # driven with digitalWrite(), no library
+interface: digital
+i2c_addresses: []
+logic_voltage: "control input TTL level, 0-0.4V OFF, 2.4-5V ON; for 5V microcontroller systems, power pin to 5V (DFRobot DFR0017 product page, https://www.dfrobot.com/product-64.html, specification list and wiring section)"
+pinout:  # names from the DFR0017 wiki pinout table (GND, VCC, D = "Control signal"); NC/NO/COM are the load-side contacts and are not wired to the Uno. TODO: verify silkscreen
+  - {pin: GND, function: ground}
+  - {pin: VCC, function: power}
+  - {pin: D, function: digital}
+gotchas:
+  - text: "Active-high: a logic HIGH on D turns the relay on (TTL 2.4-5V ON, 0-0.4V OFF); the wiki example uses digitalWrite(Relay, HIGH) to turn it on."
+    source: "DFRobot DFR0017 product page https://www.dfrobot.com/product-64.html (specification list); example code https://wiki.dfrobot.com/dfr0017/docs/21650"
+  - text: "Contact ratings are inconsistent across DFRobot's own pages: wiki gives rated load 8A 150VAC / 10A 24VDC (NO), 5A 250VAC / 5A 24VDC (NO/NC) and max switching 150VAC 24VDC; the product page also lists 10A 250VAC / 24VDC. Use the lowest figures and stay well inside them."
+    source: "DFR0017 wiki spec table https://wiki.dfrobot.com/Relay_Module__Arduino_Compatible___SKU__DFR0017_ and product page https://www.dfrobot.com/product-64.html"
+  - text: "Inductive loads (motors, solenoids) may require additional protection on the contact side."
+    source: "DFRobot DFR0017 product page https://www.dfrobot.com/product-64.html"
+  - text: "Switching mains voltage is dangerous: exposed screw terminals and board traces carry the load voltage. Prefer low-voltage DC loads for demos. (unverified)"
+    source: "(unverified)"
+  - text: "Whether the board has a coil flyback diode and driver transistor is not confirmed (schematic PDF is an image that could not be read). Generic clones may differ in polarity and parts. (unverified)"
+    source: "(unverified)"
+  - text: "Coil current is not stated on the vendor pages; check the Uno 5V rail budget when using several relays. (unverified)"
+    source: "(unverified)"
+datasheet:  # wiki links schematic https://dfimg.dfrobot.com/wiki/21102/DFR0017_digital-relay-module_schematics_V1.0.pdf (image only, not read)
+  path: TODO
+  url: "https://dfimg.dfrobot.com/wiki/21102/DFR0017_digital-relay-module_datasheet_V1.0.pdf"  # linked from the wiki as "Datasheet"; contents not read (image/compressed PDF)
+key_specs:  # vendor pages have no page numbers; cited values are in logic_voltage/gotchas
+  - {name: coil_voltage, value: TODO, unit: V, page: null}
+  - {name: coil_current, value: TODO, unit: mA, page: null}
+  - {name: contact_rating_ac, value: TODO, unit: A, page: null}
+firmware:  # plain digitalWrite(); active-high per DFR0017 product page and wiki example code (see gotchas)
+  setup: |
+    pinMode({PIN_D}, OUTPUT);
+    digitalWrite({PIN_D}, LOW);
+  alarm_on: |
+    digitalWrite({PIN_D}, HIGH);
+  alarm_off: |
+    digitalWrite({PIN_D}, LOW);

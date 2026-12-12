@@ -1,0 +1,30 @@
+id: photoresistor_module
+name: Photoresistor (LDR) light sensor module (analog output, Keyestudio KS6026)
+category: sensor
+breakout:
+  name: "Keyestudio KS6026 Light Sensor (LDR) Module"  # docs title "KS6026 KS6026S keyestudio Light Sensor (LDR) Module"; Introduction: "Light Sensor Module (LDR - Light Dependent Resistor)"
+  buy_link: TODO  # the KS6026 docs page has no buy link
+chip: TODO  # KS6026 docs name no LDR part (no GL5528 or other part number)
+lcsc: C_TODO  # C_TODO: vendor names no LDR part, so there is no bare part to match. Checked 2026-12-12: Keyestudio KS6026 docs (no part number), Keyestudio KS0028 docs/wiki (no part number), Seeed Grove Light Sensor v1.2 (uses LS06-S, not a plain LDR module)
+jlcpcb_class: TODO
+arduino_library: null  # read with analogRead(), no library
+interface: analog
+i2c_addresses: []
+logic_voltage: "Operating voltage DC3.3-5V; output 0-1023 analog reading (Keyestudio KS6026 docs, section 2. Specifications, https://docs.keyestudio.com/projects/KS6026/en/latest/docs/KS6026%20KS6026S%20keyestudio%20Light%20Sensor%20%28LDR%29%20Module.html)"
+pinout:  # names from KS6026 docs, section 4. Wiring Instructions (VCC->5V, GND->GND, S->A0); silkscreen order not confirmed in page text
+  - {pin: VCC, function: power}
+  - {pin: GND, function: ground}
+  - {pin: S, function: analog}
+gotchas:
+  - text: "Raw 0-1023 analogRead value, not lux; map it to light levels by recording readings in your own dark and bright conditions. (unverified)"
+    source: "(unverified)"
+  - text: "Direction (brighter -> higher or lower reading) depends on how the LDR divider is wired on the board; the KS6026 docs do not state it. Check by covering the sensor. (unverified)"
+    source: "(unverified)"
+datasheet:  # no datasheet PDF; the vendor docs page holds the spec table
+  path: TODO
+  url: "https://docs.keyestudio.com/projects/KS6026/en/latest/docs/KS6026%20KS6026S%20keyestudio%20Light%20Sensor%20%28LDR%29%20Module.html"
+key_specs:  # docs page has no page numbers; values are in logic_voltage with source
+  - {name: supply_voltage_range, value: TODO, unit: V, page: null}
+firmware:  # plain analogRead(), 10-bit raw value; uncalibrated (see gotchas)
+  readings:
+    - {name: light, label: Light, expr: "analogRead({PIN_S})", unit: raw, decimals: 0}
