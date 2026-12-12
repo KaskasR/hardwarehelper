@@ -102,7 +102,7 @@ def test_apply_result_rejects_non_owner(team):
 
 def test_section_fields():
     assert section_fields("questioner") == {"spec", "assumptions", "choices"}
-    assert section_fields("ideator") == {"part_choices", "feature_ideas"}
+    assert section_fields("ideator") == {"part_choices", "feature_ideas", "uncovered"}
     assert section_fields("builder") == {"bom", "datasheets", "wiring", "firmware", "quote"}
     assert section_fields("reviewer") == {"issues"}
 
@@ -128,3 +128,14 @@ def test_question_choices():
 def test_old_state_without_choices_still_loads():
     old = {"project_id": "p", "prompt": "x", "questioner": {"spec": None, "assumptions": []}}
     assert ProjectState.model_validate(old).questioner.choices == []
+
+
+def test_ideator_uncovered():
+    state = apply_result(_state(), "ideator", {"uncovered": ["soil moisture sensor"]})
+    assert state.ideator.uncovered == ["soil moisture sensor"]
+    assert ProjectState.model_validate_json(state.model_dump_json()) == state
+
+
+def test_old_state_without_uncovered_still_loads():
+    old = {"project_id": "p", "prompt": "x", "ideator": {"part_choices": [], "feature_ideas": []}}
+    assert ProjectState.model_validate(old).ideator.uncovered == []

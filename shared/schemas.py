@@ -18,7 +18,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = "0.1.1"  # 0.1.1: QuestionerSection.choices (additive)
+SCHEMA_VERSION = "0.1.2"  # 0.1.1: QuestionerSection.choices; 0.1.2: IdeatorSection.uncovered
 
 # Where a piece of data came from. FIXTURE = canned demo data (never real),
 # LIBRARY = read from library/modules/*.yaml, LIVE = looked up online, LLM = model output.
@@ -184,6 +184,10 @@ class QuestionerSection(_Model):
 class IdeatorSection(_Model):
     part_choices: list[PartChoice] = Field(default_factory=list)
     feature_ideas: list[FeatureIdea] = Field(default_factory=list)
+    uncovered: list[str] = Field(
+        default_factory=list,
+        description="Spec inputs/outputs that no library module provides yet (no part chosen).",
+    )
 
 
 class BuilderSection(_Model):
