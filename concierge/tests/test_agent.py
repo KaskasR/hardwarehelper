@@ -17,3 +17,14 @@ def test_reply_text_strips_mentions():
     reply = reply_text("@agent1qdzf temperature display with an OLED")
     assert reply.startswith("# Circuit design: temperature display with an OLED\n")
     assert reply_text("@agent1qdzf").startswith("Describe the device")
+
+
+def test_reply_text_survives_errors(monkeypatch):
+    import pipeline
+    from concierge.agent import reply_text
+
+    def boom(prompt):
+        raise RuntimeError("network down")
+
+    monkeypatch.setattr(pipeline, "run", boom)
+    assert reply_text("temperature display").startswith("Sorry, something went wrong")

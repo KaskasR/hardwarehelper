@@ -4,6 +4,7 @@ Add new lines under **Unreleased** (don't edit other lines; avoids merge conflic
 
 ## Unreleased
 
+- Questioner builds the spec with the ASI:One LLM (fixture fallback without a key).
 - Concierge strips leading `@mentions` that ASI:One adds to chat messages.
 
 ## v0.1.0 — 2026-12-12

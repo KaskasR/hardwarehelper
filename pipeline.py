@@ -1,4 +1,4 @@
-"""Run the whole flow in-process: no agents, no network.
+"""Run the whole flow in-process: no agents. Network only if ASI1_API_KEY is set (Questioner).
 
     uv run python -m pipeline "temperature display with an OLED"
 
@@ -16,7 +16,7 @@ from collections.abc import Callable, Sequence
 from builder import core as builder_core
 from concierge import core as concierge_core
 from ideator import core as ideator_core
-from questioner import core as questioner_core
+from questioner import llm as questioner_llm
 from reviewer import core as reviewer_core
 from shared.schemas import Issue, ProjectState, apply_result
 
@@ -25,7 +25,7 @@ MAX_RETRIES = 2
 TeamFn = Callable[[ProjectState, list[Issue]], dict]
 
 DEFAULT_TEAMS: tuple[tuple[str, TeamFn], ...] = (
-    ("questioner", questioner_core.run),
+    ("questioner", questioner_llm.run),
     ("ideator", ideator_core.run),
     ("builder", builder_core.run),
 )
