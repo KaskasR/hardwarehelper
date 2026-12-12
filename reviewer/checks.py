@@ -383,16 +383,21 @@ def _sketch_pins(sketch: str) -> list[tuple[str, str]]:
 
 
 def sketch_matches_wiring(state: ProjectState) -> list[Issue]:
-    """Warn for each sketch pin constant that no wiring row uses. Warning for now."""
+    """Flag each sketch pin constant that no wiring row uses.
+
+    Error for generated firmware (builder/firmware.py takes its pin constants from the
+    wiring, so a mismatch is a Builder bug a retry should fix). Warning for canned FIXTURE
+    sketches, which a retry can't change."""
     fw = state.builder.firmware
     if fw is None:
         return []
+    severity = "warning" if fw.source == "FIXTURE" else "error"
     wired = {_norm_pin(w.board_pin) for w in state.builder.wiring}
     return [
         Issue(
             check="sketch_matches_wiring",
             team="builder",
-            severity="warning",
+            severity=severity,
             ref=pin,
             message=f"Sketch sets {name} = {pin}, but no wiring row uses {pin}.",
         )

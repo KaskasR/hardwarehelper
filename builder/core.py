@@ -4,10 +4,11 @@ Owner B. Writes only ProjectState.builder (bom, datasheets, wiring, firmware, qu
 
 BOM, datasheet facts and wiring are built from state.ideator.part_choices plus the parts
 library (library/modules/*.yaml) and the board file (library/boards/arduino_uno.yaml),
-see builder/bom.py and builder/wiring.py. With no part choices it falls back to the
-canned fixture data. Firmware is still the fixture sketch.
-Network lookups (LCSC price/stock, datasheets, gists) live in separate modules called
-from agent.py, not here. The arduino-cli compile lives in builder/compile.py. File reads are fine.
+see builder/bom.py and builder/wiring.py; firmware is generated from the same design plus
+the modules' firmware snippets (builder/firmware.py). With no part choices it falls back
+to the canned fixture data and sketch. Nothing is compiled here.
+Network lookups (LCSC price/stock, datasheets, gists) and the arduino-cli compile
+(builder/compile.py) live in separate modules called from agent.py, not here. File reads are fine.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from __future__ import annotations
 from typing import Any
 
 from builder.bom import build_bom, build_datasheets
+from builder.firmware import generate_firmware
 from builder.wiring import assign_wiring
 from library.schema import load_all, load_board
 from shared.fixtures import DEFAULT_FIXTURE, load_json, load_sketch
@@ -41,7 +43,7 @@ def make_quote(bom: list[BomLine]) -> Quote:
         source = "LIVE"
     else:
         source = "LIBRARY"
-    notes = "Prices unknown until LCSC lookup is implemented." if missing else ""
+    notes = "Some prices unknown (no LCSC data)." if missing else ""
     return Quote(pcb_parts_total_usd=total, missing_prices=missing, notes=notes, source=source)
 
 
@@ -59,7 +61,7 @@ def _fixture_firmware(fid: str) -> Firmware:
 def run(state: ProjectState, feedback: list[Issue]) -> dict[str, Any]:
     """Return updates for the builder section.
 
-    TODO(owner B): generated firmware; react to `feedback` on retries.
+    TODO(owner B): react to `feedback` on retries.
     """
     fid = state.fixture_id or DEFAULT_FIXTURE
     choices = state.ideator.part_choices
@@ -69,15 +71,17 @@ def run(state: ProjectState, feedback: list[Issue]) -> dict[str, Any]:
         bom = build_bom(choices, modules, board)
         datasheets = build_datasheets(bom, choices, modules)
         wiring = assign_wiring(bom, choices, modules, board)
+        firmware = generate_firmware(bom, wiring, choices, modules)
     else:
         bom_data = load_json(fid, "bom.json")
         bom = [BomLine.model_validate(b) for b in bom_data["bom"]]
         datasheets = [DatasheetFact.model_validate(d) for d in bom_data["datasheets"]]
         wiring = [WiringRow.model_validate(w) for w in load_json(fid, "wiring.json")["wiring"]]
+        firmware = _fixture_firmware(fid)
     return {
         "bom": bom,
         "datasheets": datasheets,
         "wiring": wiring,
-        "firmware": _fixture_firmware(fid),
+        "firmware": firmware,
         "quote": make_quote(bom),
     }

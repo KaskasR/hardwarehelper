@@ -5,7 +5,7 @@ from ideator import core as ideator_core
 from questioner import core as questioner_core
 from reviewer import checks
 from reviewer import core as reviewer_core
-from shared.fixtures import FIXTURE_IDS
+from shared.fixtures import FIXTURE_IDS, load_json
 from shared.schemas import (
     BomLine,
     Firmware,
@@ -341,12 +341,39 @@ def test_sketch_matches_wiring_ok():
     assert checks.sketch_matches_wiring(_buzzer_state(rows, SKETCH)) == []
 
 
-def test_sketch_matches_wiring_warns_on_moved_pin():
-    rows = [
-        r.model_copy(update={"board_pin": "D2"}) if r.part_pin == "I/O" else r for r in BUZZER_ROWS
-    ]
-    issues = checks.sketch_matches_wiring(_buzzer_state(rows, "const uint8_t BUZZER_PIN = 8;"))
+MOVED_ROWS = [
+    r.model_copy(update={"board_pin": "D2"}) if r.part_pin == "I/O" else r for r in BUZZER_ROWS
+]
+
+
+def test_sketch_matches_wiring_errors_on_moved_pin():
+    issues = checks.sketch_matches_wiring(
+        _buzzer_state(MOVED_ROWS, "const uint8_t BUZZER_PIN = 8;")
+    )
+    assert [(i.ref, i.severity) for i in issues] == [("D8", "error")]
+
+
+def test_sketch_matches_wiring_only_warns_for_fixture_sketch():
+    s = _buzzer_state(MOVED_ROWS, "const uint8_t BUZZER_PIN = 8;")
+    fw = s.builder.firmware.model_copy(update={"source": "FIXTURE"})
+    s = apply_result(s, "builder", {"firmware": fw})
+    issues = checks.sketch_matches_wiring(s)
     assert [(i.ref, i.severity) for i in issues] == [("D8", "warning")]
+
+
+@pytest.mark.parametrize("fid", FIXTURE_IDS)
+def test_generated_firmware_matches_wiring(fid):
+    choices = [
+        PartChoice.model_validate(c) for c in load_json(fid, "part_choices.json")["part_choices"]
+    ]
+    s = apply_result(ProjectState(project_id="p", prompt="x"), "ideator", {"part_choices": choices})
+    s = apply_result(s, builder_core.TEAM, builder_core.run(s, []))
+    assert s.builder.firmware.source == "LIBRARY"
+    signal_pins = {
+        w.board_pin for w in s.builder.wiring if w.signal in {"digital", "analog", "pwm"}
+    }
+    assert {pin for _, pin in checks._sketch_pins(s.builder.firmware.sketch)} == signal_pins
+    assert checks.sketch_matches_wiring(s) == []
 
 
 def _with_logic_voltage(monkeypatch, value: str) -> None:
