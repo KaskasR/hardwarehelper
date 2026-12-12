@@ -5,6 +5,7 @@ Add new lines under **Unreleased** (don't edit other lines; avoids merge conflic
 ## Unreleased
 
 - Library: SHT31 and SSD1306 carry page-cited datasheet specs.
+- Builder: BOM, datasheet facts and wiring are built from the parts library and Uno board file.
 - Reviewer: warnings for BOM lines with no LCSC number, no price, or not enough stock.
 - Reviewer: library-aware checks (parts in library, power/ground, pin capability, module pins wired, pinned libraries) plus logic-voltage and sketch-vs-wiring warnings.
 - Library: Uno board pin file, soil-moisture and buzzer modules, typed pin functions.

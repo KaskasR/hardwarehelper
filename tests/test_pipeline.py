@@ -126,3 +126,21 @@ def test_pipeline_uses_llm_spec(monkeypatch):
     state = pipeline.run("temperature display with an OLED", teams=teams)
     assert state.questioner.spec.summary == "LLM-made spec"
     assert state.questioner.spec.source == "LLM"
+
+
+def test_stop_after_and_resume_equal_full_run():
+    partial = pipeline.run(
+        "temperature display with an OLED", project_id="x", stop_after="questioner"
+    )
+    assert partial.questioner.spec is not None
+    assert partial.ideator.part_choices == [] and partial.builder.bom == []
+    resumed = pipeline.resume(partial, start_at="ideator")
+    full = pipeline.run("temperature display with an OLED", project_id="x")
+    assert resumed.model_dump(exclude={"reviewer"}) == full.model_dump(exclude={"reviewer"})
+    assert resumed.questioner == partial.questioner
+
+
+def test_resume_unknown_stage():
+    state = pipeline.run("temperature display", stop_after="questioner")
+    with pytest.raises(ValueError):
+        pipeline.resume(state, start_at="nope")

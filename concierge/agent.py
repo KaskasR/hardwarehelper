@@ -7,8 +7,9 @@ Chat Protocol usage verified 2026-12-12 against
 https://innovationlab.fetch.ai/resources/docs/agent-communication/agent-chat-protocol
 (AgentChatProtocol 0.3.0, uagents 0.26.1, uagents-core 0.4.12).
 
-Scaffold behaviour: every chat message runs pipeline.run() in-process on the closest
-fixture and replies with the rendered package.
+Each chat turn goes through concierge/chat.py: it may ask the Questioner's open
+questions first (once), then runs the pipeline in-process and replies with the package.
+Open conversations are kept in the agent's storage, keyed by sender address.
 TODO(owner A): replace the in-process call with Task/Result messages to the team agents
 (addresses from <TEAM>_ADDRESS), keeping per-project state here.
 """
@@ -16,9 +17,10 @@ TODO(owner A): replace the in-process call with Task/Result messages to the team
 from __future__ import annotations
 
 import asyncio
-import logging
+import time
 from datetime import UTC, datetime
 
+from pydantic import ValidationError
 from uagents import Agent, Context, Protocol
 from uagents_core.contrib.protocols.chat import (
     ChatAcknowledgement,
@@ -27,28 +29,31 @@ from uagents_core.contrib.protocols.chat import (
     chat_protocol_spec,
 )
 
-import pipeline
-from concierge import core
+from concierge import chat, core
 from shared.config import agent_settings
 
-log = logging.getLogger(__name__)
+
+def _conv_key(sender: str) -> str:
+    return f"conversation:{sender}"
 
 
-def reply_text(prompt: str) -> str:
-    """What the Concierge says back for one user message."""
-    prompt = core.clean_prompt(prompt)
-    if not prompt:
-        return "Describe the device you want to build, e.g. 'temperature display with an OLED'."
+def load_conversation(storage, sender: str) -> core.Conversation | None:
+    raw = storage.get(_conv_key(sender))
+    if raw is None:
+        return None
     try:
-        state = pipeline.run(prompt)
-    except pipeline.PipelineFailed as exc:
-        return f"Sorry, the design did not pass review: {exc}"
-    except Exception as exc:  # never crash the chat handler; tell the user instead
-        log.exception("pipeline error")
-        return (
-            f"Sorry, something went wrong while designing that ({type(exc).__name__}). Try again."
-        )
-    return core.render_package(state)
+        return core.Conversation.model_validate(raw)
+    except ValidationError:
+        storage.remove(_conv_key(sender))  # stale format from an older version
+        return None
+
+
+def save_conversation(storage, sender: str, conv: core.Conversation | None) -> None:
+    if conv is None:
+        if storage.has(_conv_key(sender)):
+            storage.remove(_conv_key(sender))
+    else:
+        storage.set(_conv_key(sender), conv.model_dump(mode="json"))
 
 
 def build_agent() -> Agent:
@@ -69,13 +74,15 @@ def build_agent() -> Agent:
         if not prompt:
             return  # session start/end markers etc.
         ctx.logger.info(f"chat from {sender}: {prompt!r}")
+        conv = load_conversation(ctx.storage, sender)
+        # The pipeline blocks on HTTP; keep the agent's event loop responsive.
+        reply, conv = await asyncio.to_thread(chat.respond, conv, prompt, time.time())
+        save_conversation(ctx.storage, sender, conv)
+        ctx.logger.info(f"replied to {sender} ({'waiting for answers' if conv else 'done'})")
         await ctx.send(
             sender,
             ChatMessage(
-                timestamp=datetime.now(UTC),
-                content=[
-                    TextContent(type="text", text=await asyncio.to_thread(reply_text, prompt))
-                ],
+                timestamp=datetime.now(UTC), content=[TextContent(type="text", text=reply)]
             ),
         )
 

@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import re
 import uuid
+from typing import Any
+
+from pydantic import BaseModel
 
 from shared.fixtures import DEFAULT_FIXTURE
 from shared.schemas import ProjectState
@@ -19,6 +22,76 @@ _LEADING_MENTIONS = re.compile(r"^(?:\s*@\S+)+")
 def clean_prompt(text: str) -> str:
     """Strip leading @mentions and surrounding whitespace from a chat message."""
     return _LEADING_MENTIONS.sub("", text).strip()
+
+
+# ---------------------------------------------------------------- conversations
+# One open conversation per chat sender, while the Concierge waits for answers to the
+# Questioner's open questions. It asks at most once, then designs with what it has.
+
+CONVERSATION_TTL_S = 30 * 60
+ANSWERS_HEADER = "Answers to follow-up questions:"
+HELP_TEXT = "Describe the device you want to build, e.g. 'temperature display with an OLED'."
+RESET_TEXT = "OK, starting over. " + HELP_TEXT
+
+_RESET = {"start over", "restart", "reset", "new project", "new"}
+_SKIP = {
+    "skip",
+    "just build it",
+    "build it",
+    "go ahead",
+    "you decide",
+    "whatever",
+    "no preference",
+    "idk",
+    "i don't know",
+    "dont care",
+    "don't care",
+}
+
+
+class Conversation(BaseModel):
+    """Stored in the agent's key-value storage as JSON, keyed by sender address."""
+
+    prompt: str
+    questions: list[str]
+    state: dict[str, Any]  # ProjectState after the questioner stage, as JSON
+    updated_at: float
+
+
+def _normalized(text: str) -> str:
+    return re.sub(r"[^a-z' ]", "", text.lower()).strip()
+
+
+def wants_reset(text: str) -> bool:
+    return _normalized(text) in _RESET
+
+
+def wants_skip(text: str) -> bool:
+    return _normalized(text) in _SKIP
+
+
+def is_expired(conv: Conversation, now: float) -> bool:
+    return now - conv.updated_at > CONVERSATION_TTL_S
+
+
+def format_questions(questions: list[str]) -> str:
+    lines = ["Before I design this, a few quick questions:", ""]
+    lines += [f"{i}. {q}" for i, q in enumerate(questions, 1)]
+    lines += ["", "Answer in one message, or say **skip** and I'll use sensible defaults."]
+    return "\n".join(lines)
+
+
+def merge_answers(prompt: str, questions: list[str], answers: str) -> str:
+    """Original request plus the user's answers, as the prompt for a second Questioner run.
+
+    The first line stays the original request (it's the package title).
+    """
+    asked = "\n".join(f"- {q}" for q in questions)
+    return f"{prompt}\n\n{ANSWERS_HEADER}\nQuestions asked:\n{asked}\nUser's answers: {answers}"
+
+
+def title(state: ProjectState) -> str:
+    return state.prompt.splitlines()[0] if state.prompt else ""
 
 
 # Scaffold only: keyword -> fixture. Replaced by the real Questioner flow later.
@@ -51,7 +124,7 @@ def spec_is_live(state: ProjectState) -> bool:
 
 def render_package(state: ProjectState) -> str:
     """Human-readable final package, used by the CLI and as the ASI:One chat reply."""
-    out: list[str] = [f"# Circuit design: {state.prompt}", ""]
+    out: list[str] = [f"# Circuit design: {title(state)}", ""]
     if state.fixture_id:
         demo = "parts, wiring and firmware" if spec_is_live(state) else "everything"
         out += [
