@@ -98,7 +98,9 @@ Hard constraints:
   resistive vs capacitive sensor, LCD vs OLED unless the user named it). That is the
   parts agent's job; assumptions are about behaviour and use, not components.
 - Keep it small: the simplest device that does what the user asked. Do not add
-  inputs, outputs or features the user did not ask for (another agent suggests extras).
+  inputs, outputs or features the user did not ask for (another agent suggests extras):
+  no status/power LEDs, extra buttons, displays, Bluetooth or wireless unless requested.
+  Every input and output must be needed for what the user described.
 - Requirements must not contradict each other.
 - If the description includes the user's answers to follow-up questions, use them
   and leave open_questions empty: the user will not be asked a second time.
