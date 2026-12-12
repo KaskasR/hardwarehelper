@@ -12,6 +12,18 @@ reading the last 5 entries. Keep entries short and concrete.
 
 -->
 
+## 2026-12-12 · Andrewwang1003 (with Claude Code) · andrewwang/library-citations
+**Changed:** `sht31.yaml` and `ssd1306_oled.yaml` cite datasheet pages for supply range,
+accuracy, alternate I2C address, I2C clock and current (Sensirion SHT3x-DIS v7 Dec 2022;
+Solomon Systech SSD1306 Rev 1.1 via the Adafruit mirror). New gotchas: SHT31 ADDR
+(0x44/0x45, must not float); SSD1306 chip logic is 3.3V max (5V-safe only if the breakout
+regulates/level-shifts).
+**Broken / known issues:**
+- Breakout-level logic voltage/regulators unverified (stated in `logic_voltage`).
+- SSD1306 400 kHz I2C is derived from tcycle min 2.5 µs; only Rev 1.1 checked.
+- Soil sensor and buzzer stay TODO (generic parts, no manufacturer document).
+**Next:** pick specific breakout SKUs and cite their schematics; LCSC numbers.
+
 ## 2026-12-12 · Andrewwang1003 (with Claude Code) · andrewwang/library-contract
 **Changed:** `library/schema.py`: `Pin.function` is now `shared.schemas.Signal` (same names
 as `WiringRow.signal`); optional `ref_prefix` (default `U`) names BOM refs; new `Board`
