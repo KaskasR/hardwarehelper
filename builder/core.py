@@ -74,10 +74,14 @@ def run(state: ProjectState, feedback: list[Issue]) -> dict[str, Any]:
         bom = build_bom(choices, modules, board)
         datasheets = build_datasheets(bom, choices, modules)
         wiring = retry.reassign_pins(assign_wiring(bom, choices, modules, board), feedback, board)
+        spec = state.questioner.spec
+        threshold = spec.threshold if spec else None
         previous = state.builder.firmware
         drop = retry.snippets_to_drop(feedback, previous, parts(bom, choices, modules))
         fw_modules = retry.without_snippets(modules, drop)
-        firmware = retry.mark_dropped(generate_firmware(bom, wiring, choices, fw_modules), drop)
+        firmware = retry.mark_dropped(
+            generate_firmware(bom, wiring, choices, fw_modules, threshold=threshold), drop
+        )
     else:
         bom_data = load_json(fid, "bom.json")
         bom = [BomLine.model_validate(b) for b in bom_data["bom"]]

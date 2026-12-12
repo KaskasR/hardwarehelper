@@ -278,6 +278,10 @@ def render_package(state: ProjectState) -> str:
     if spec:
         out += ["## Spec", spec.summary, f"- Board: {spec.board}", f"- Power: {spec.power}"]
         out += [f"- Requirement: {r}" for r in spec.requirements]
+        if spec.threshold:
+            t = spec.threshold
+            what = f"{t.reading} " if t.reading else ""
+            out.append(f"- Trigger: {what}{t.direction} {t.value:g} {t.unit}")
         out += [f"- Assumption: {a.text} ({a.reason})" for a in state.questioner.assumptions]
         out.append("")
 
@@ -320,6 +324,8 @@ def render_package(state: ProjectState) -> str:
 
     fw = state.builder.firmware
     if fw:
+        if fw.notes:
+            out += ["## Before you upload"] + [f"- {n}" for n in fw.notes] + [""]
         libs = ", ".join(fw.libraries) or "none"
         out += [
             "## Firmware",

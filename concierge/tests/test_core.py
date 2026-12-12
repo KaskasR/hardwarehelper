@@ -164,3 +164,26 @@ def test_uncovered_section():
     text = core.render_package(state)
     assert "## Not covered by the parts library yet" in text
     assert "- soil moisture sensor" in text
+
+
+def test_renders_trigger_and_firmware_notes():
+    from shared.schemas import Firmware, Spec, Threshold, apply_result
+
+    state = core.new_project("humidity alarm", project_id="p")
+    spec = Spec(
+        summary="s",
+        power="USB",
+        source="LLM",
+        threshold=Threshold(value=70, unit="%RH", direction="above", reading="humidity"),
+    )
+    state = apply_result(state, "questioner", {"spec": spec})
+    fw = Firmware(
+        sketch_name="s",
+        sketch="void setup(){}\nvoid loop(){}",
+        source="LIBRARY",
+        notes=["Calibrate the sensor first."],
+    )
+    state = apply_result(state, "builder", {"firmware": fw})
+    text = core.render_package(state)
+    assert "- Trigger: humidity above 70 %RH" in text
+    assert "## Before you upload\n- Calibrate the sensor first." in text

@@ -2,8 +2,8 @@ id: sht31
 name: SHT31 temperature and humidity breakout
 category: sensor
 breakout:
-  name: "SHT31 temperature/humidity breakout"
-  buy_link: TODO
+  name: "Adafruit Sensirion SHT31-D Temperature & Humidity Sensor (product 2857, STEMMA QT)"
+  buy_link: "https://www.adafruit.com/product/2857"
 chip: SHT31
 lcsc: C80862  # SHT31-DIS-B2.5kS (Sensirion, DFN-8-EP(2.5x2.5)); https://jlcpcb.com/partdetail/Sensirion-SHT31_DIS_B25kS/C80862, checked 2026-12-12 (lcsc.com page did not load)
 jlcpcb_class: extended  # https://jlcpcb.com/partdetail/C80862, checked 2026-12-12
@@ -15,15 +15,17 @@ interface: i2c
 i2c_addresses:
   - value: "0x44"
     source: "Adafruit SHT31 Library 2.2.2 Adafruit_SHT31.h line 26 (SHT31_DEFAULT_ADDR)"
-logic_voltage: "chip VDD 2.15-5.5V (Sensirion Datasheet SHT3x-DIS, Version 7, December 2022 p.6, Table 4); breakout regulator/level shifting unverified"
-pinout:  # TODO: verify names and order against the module silkscreen
+logic_voltage: "board VIN 2.5-5V, no regulator or level shifter: VIN feeds the chip directly and SCL/SDA have 10K pull-ups to VIN, so I2C runs at the Uno's 5V (https://learn.adafruit.com/adafruit-sht31-d-temperature-and-humidity-sensor-breakout; schematic https://github.com/adafruit/Adafruit-SHT31-Sensor-Breakout-PCB); chip VDD 2.15-5.5V (Sensirion Datasheet SHT3x-DIS, Version 7, December 2022 p.6, Table 4)"
+pinout:  # Adafruit 2857 STEMMA QT header order: VIN GND SCL SDA ADDR RST ALRT (https://github.com/adafruit/Adafruit-SHT31-Sensor-Breakout-PCB); ADDR/RST/ALRT have on-board pull resistors and are left unconnected
   - {pin: VIN, function: power}
   - {pin: GND, function: ground}
   - {pin: SCL, function: i2c_scl}
   - {pin: SDA, function: i2c_sda}
 gotchas:
-  - text: "I2C address is set by the chip's ADDR pin: 0x44 when ADDR is logic low (default), 0x45 when logic high. ADDR must not be left floating. How the breakout ties ADDR is unverified."
+  - text: "I2C address is set by the chip's ADDR pin: 0x44 when ADDR is logic low (default), 0x45 when logic high. ADDR must not be left floating."
     source: "Sensirion Datasheet SHT3x-DIS, Version 7, December 2022 p.9, Table 8 and section 3.4 (p.8-9)"
+  - text: "On the Adafruit board ADDR has a 10K pull-down, so the address is 0x44; tie ADDR to VIN or bridge jumper SJ1 for 0x45."
+    source: "https://learn.adafruit.com/adafruit-sht31-d-temperature-and-humidity-sensor-breakout; schematic https://github.com/adafruit/Adafruit-SHT31-Sensor-Breakout-PCB"
 datasheet:  # Sensirion Datasheet SHT3x-DIS, Version 7, December 2022; printed page numbers (n/22) match PDF page numbers
   path: TODO
   url: "https://sensirion.com/media/documents/213E6A3B/63A5A569/Datasheet_SHT3x_DIS.pdf"

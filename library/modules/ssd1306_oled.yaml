@@ -2,8 +2,8 @@ id: ssd1306_oled
 name: SSD1306 128x64 I2C OLED module
 category: display
 breakout:
-  name: "Generic 0.96in SSD1306 128x64 I2C OLED module (4-pin)"
-  buy_link: TODO
+  name: "DFRobot DFR0486 Gravity: I2C OLED-128x64 Display (0.96in, SSD1306)"
+  buy_link: "https://www.dfrobot.com/product-1576.html"
 chip: SSD1306
 lcsc: C_TODO  # C_TODO: no bare SSD1306 IC is sold, and no 0.96in 128x64 I2C SSD1306 panel was in stock and in production on LCSC (20 checked 2026-12-12; e.g. C194313 sold out, C17185316 stock 0). In-stock C18723026 uses the SSD1315 controller (not verified with this library)
 jlcpcb_class: TODO  # no bare-chip listing
@@ -17,8 +17,8 @@ i2c_addresses:
     source: "Adafruit SSD1306 2.5.18 examples/ssd1306_128x64_i2c/ssd1306_128x64_i2c.ino line 35 comment ('0x3C for 128x32'); Solomon Systech SSD1306 datasheet Rev 1.1 (Apr 2008, Advance Information) p.19 section 8.1.5 (SA0=0 -> 0b0111100)"
   - value: "0x3D"
     source: "Adafruit SSD1306 2.5.18 examples/ssd1306_128x64_i2c/ssd1306_128x64_i2c.ino line 35 ('0x3D for 128x64'); Solomon Systech SSD1306 datasheet Rev 1.1 (Apr 2008, Advance Information) p.19 section 8.1.5 (SA0=1 -> 0b0111101)"
-logic_voltage: "chip VDD 1.65-3.3V (Solomon Systech SSD1306 datasheet Rev 1.1 (Apr 2008, Advance Information) p.48, Table 12-1); breakout regulator/level shifting unverified"
-pinout:  # TODO: verify names and order against the module silkscreen
+logic_voltage: "module VCC 3.3-5V (https://wiki.dfrobot.com/DFR0486); on-board 3.3V LDO (BL8555-33) and 2N7002 level shifters on SDA/SCL, so 5V I2C from the Uno is safe (schematic https://dfimg.dfrobot.com/wiki/18672/DFR0486_ssd1306-oled-display-module_schematics_V1.0.pdf); chip VDD 1.65-3.3V (Solomon Systech SSD1306 datasheet Rev 1.1 (Apr 2008, Advance Information) p.48, Table 12-1)"
+pinout:  # DFR0486 PH2.0-4P connector; wiki pin table order VCC GND SCL SDA (https://wiki.dfrobot.com/DFR0486); names match, order here is not the connector order
   - {pin: GND, function: ground}
   - {pin: VCC, function: power}
   - {pin: SCL, function: i2c_scl}
@@ -28,12 +28,18 @@ gotchas:
     source: "Adafruit SSD1306 2.5.18 example comment, line 35 (address split by panel size)"
   - text: "begin() mallocs a WIDTH*((HEIGHT+7)/8) = 1024-byte frame buffer at runtime for 128x64, half of the Uno's 2048 bytes of SRAM. Compile output does not include it."
     source: "Adafruit SSD1306 2.5.18 Adafruit_SSD1306.cpp line 499; arduino-cli compile reports 'Maximum is 2048 bytes' for arduino:avr:uno"
-  - text: "The bare SSD1306 is a 3.3V-max logic part: VDD absolute max is +4V and input pins are rated VSS-0.3 to VDD+0.3V. Driving it from the Uno's 5V I/O is only safe if the breakout regulates/level-shifts, which is unverified for generic modules."
+  - text: "The bare SSD1306 is a 3.3V-max logic part: VDD absolute max is +4V and input pins are rated VSS-0.3 to VDD+0.3V. The DFR0486 regulates and level-shifts (see logic_voltage)."
     source: "Solomon Systech SSD1306 datasheet Rev 1.1 (Apr 2008, Advance Information) p.47, Table 11-1 (Maximum Ratings); p.48, Table 12-1 (VDD 1.65-3.3V)"
   - text: "The chip's slave address is chosen by the SA0 bit (the D/C# pin in I2C mode): 0b0111100 (0x3C) or 0b0111101 (0x3D). On a module this is fixed by the board wiring or a solder jumper (unverified)."
     source: "Solomon Systech SSD1306 datasheet Rev 1.1 (Apr 2008, Advance Information) p.19, section 8.1.5 a); p.14 (D/C# acts as SA0 in I2C mode)"
-  - text: "Header pin order (GND/VCC first vs VCC/GND first) differs between vendors; read the silkscreen. (unverified)"
-    source: "(unverified)"
+  - text: "On the DFR0486 the address is fixed at 0x3C: the panel's D/C# (SA0 in I2C mode) is strapped to GND, so not the 0x3D the Adafruit example suggests for 128x64. The temp_oled fixture's 0x3C matches."
+    source: "DFR0486 schematic V1.0 (https://dfimg.dfrobot.com/wiki/18672/DFR0486_ssd1306-oled-display-module_schematics_V1.0.pdf): panel pin 15 to GND via R2; SSD1306 datasheet Rev 1.1 p.19 section 8.1.5 (SA0=0 -> 0x3C)"
+  - text: "The module pulls SDA/SCL up to its own VCC with 10K resistors (host side of the level shifter), so at VCC=5V the Uno's I2C bus sits at 5V."
+    source: "DFR0486 schematic V1.0 (https://dfimg.dfrobot.com/wiki/18672/DFR0486_ssd1306-oled-display-module_schematics_V1.0.pdf): R11/R12 from SCL/SDA to VCC"
+  - text: "The connector is a Gravity PH2.0-4P socket, not a 0.1in header; use the included cable for a breadboard."
+    source: "DFR0486 schematic V1.0 (https://dfimg.dfrobot.com/wiki/18672/DFR0486_ssd1306-oled-display-module_schematics_V1.0.pdf), connector P1 PH2.0-4P"
+  - text: "DFRobot's tutorial uses the U8GLIB library; this entry uses Adafruit SSD1306, which the vendor has not tested with this board. (unverified)"
+    source: "https://wiki.dfrobot.com/DFR0486 (tutorial section)"
 datasheet:  # Solomon Systech SSD1306 datasheet Rev 1.1 (Apr 2008, Advance Information); distributor mirror (Adafruit), solomon-systech.com only offers a request form. Printed page numbers (P n/59) match PDF page numbers for the pages cited.
   path: TODO
   url: "https://cdn-shop.adafruit.com/datasheets/SSD1306.pdf"
