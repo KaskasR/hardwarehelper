@@ -250,16 +250,29 @@ def spec_is_live(state: ProjectState) -> bool:
     return spec is not None and spec.source != "FIXTURE"
 
 
+def demo_sections(state: ProjectState) -> list[str]:
+    """Which parts of the package are canned FIXTURE data (empty when everything is real)."""
+    sections = []
+    if state.questioner.spec and state.questioner.spec.source == "FIXTURE":
+        sections.append("spec")
+    if any(p.source == "FIXTURE" for p in state.ideator.part_choices):
+        sections.append("parts")
+    b = state.builder
+    if any(line.source == "FIXTURE" for line in b.bom) or any(
+        w.source == "FIXTURE" for w in b.wiring
+    ):
+        sections.append("parts list and wiring")
+    if b.firmware and b.firmware.source == "FIXTURE":
+        sections.append("firmware")
+    return sections
+
+
 def render_package(state: ProjectState) -> str:
     """Human-readable final package, used by the CLI and as the ASI:One chat reply."""
     out: list[str] = [f"# Circuit design: {title(state)}", ""]
-    if state.fixture_id:
-        demo = "parts, wiring and firmware" if spec_is_live(state) else "everything"
-        out += [
-            f"_Demo data for {demo} (fixture `{state.fixture_id}`): "
-            "no real part numbers or prices._",
-            "",
-        ]
+    demo = demo_sections(state)
+    if demo:
+        out += [f"_Demo data (canned, not designed for you): {', '.join(demo)}._", ""]
 
     spec = state.questioner.spec
     if spec:
