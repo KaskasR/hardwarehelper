@@ -39,9 +39,24 @@ SPEC_SCHEMA: dict[str, Any] = {
         "requirements",
         "open_questions",
         "assumptions",
+        "threshold",
     ],
     "properties": {
         "summary": {"type": "string", "description": "One or two sentences: what the device does."},
+        "threshold": {
+            "type": "object",
+            "additionalProperties": False,
+            "description": "The sensor level that turns the alarm/output on, only if the user "
+            "gave one. given=false (and dummy other fields) when they did not.",
+            "required": ["given", "value", "unit", "direction", "reading"],
+            "properties": {
+                "given": {"type": "boolean"},
+                "value": {"type": "number"},
+                "unit": {"type": "string", "description": "e.g. 'C', '%RH', '%', 'raw'."},
+                "direction": {"type": "string", "enum": ["above", "below"]},
+                "reading": {"type": "string", "description": "e.g. 'temperature', 'moisture'."},
+            },
+        },
         "power": {"type": "string", "description": "How it is powered, e.g. 'USB 5V'."},
         "inputs": {**_STR_LIST, "description": "Sensors/inputs, by function, no part numbers."},
         "outputs": {**_STR_LIST, "description": "Displays/actuators/outputs, by function."},
@@ -83,7 +98,9 @@ Hard constraints:
   resistive vs capacitive sensor, LCD vs OLED unless the user named it). That is the
   parts agent's job; assumptions are about behaviour and use, not components.
 - Keep it small: the simplest device that does what the user asked. Do not add
-  inputs, outputs or features the user did not ask for (another agent suggests extras).
+  inputs, outputs or features the user did not ask for (another agent suggests extras):
+  no status/power LEDs, extra buttons, displays, Bluetooth or wireless unless requested.
+  Every input and output must be needed for what the user described.
 - Requirements must not contradict each other.
 - If the description includes the user's answers to follow-up questions, use them
   and leave open_questions empty: the user will not be asked a second time.
@@ -96,6 +113,14 @@ Hard constraints:
 - Never more than 3 open questions. A clear request needs none.
 - Give each open question 2-4 short, distinct answer options (a few words each) that
   cover the most likely choices. The user can still type something else.
+
+Thresholds (when a sensor level switches something on, e.g. an alarm or a relay):
+- If the user stated the level ("above 70%", "below 18 C"), fill threshold with given=true,
+  the number, its unit as the sensor reports it (C, %RH, %, raw), the direction (alarm
+  while the reading is above/below it) and which reading it applies to.
+- Never invent a level. If none was given, set given=false. If the level really matters
+  to the user (an alarm, a heater, a pump), ask for it as one of the open questions, with
+  a few typical values as options.
 
 Reply with JSON only, matching the provided schema."""
 
@@ -126,10 +151,26 @@ def parse_response(text: str) -> dict[str, Any]:
     try:
         assumptions = [Assumption.model_validate(a) for a in data.pop("assumptions", [])]
         questions, choices = _split_questions(data.pop("open_questions", []))
-        spec = Spec.model_validate({**data, "open_questions": questions, "source": "LLM"})
+        threshold = _threshold(data.pop("threshold", None))
+        spec = Spec.model_validate(
+            {**data, "open_questions": questions, "threshold": threshold, "source": "LLM"}
+        )
     except (ValidationError, TypeError, KeyError) as exc:
         raise SpecParseError(f"reply does not match the spec schema: {exc}") from exc
     return {"spec": spec, "assumptions": assumptions, "choices": choices}
+
+
+def _threshold(raw: Any) -> dict[str, Any] | None:
+    """The LLM's threshold object -> Spec.threshold, or None if the user gave none."""
+    if not isinstance(raw, dict) or not raw.get("given"):
+        return None
+    reading = str(raw.get("reading") or "").strip() or None
+    return {
+        "value": raw["value"],
+        "unit": str(raw["unit"]).strip(),
+        "direction": raw["direction"],
+        "reading": reading,
+    }
 
 
 def _split_questions(items: list[Any]) -> tuple[list[str], list[QuestionChoices]]:
