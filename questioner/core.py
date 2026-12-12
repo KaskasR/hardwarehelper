@@ -16,7 +16,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from shared.fixtures import DEFAULT_FIXTURE, load_json
-from shared.schemas import Assumption, Issue, ProjectState, Spec
+from shared.schemas import Assumption, Issue, ProjectState, QuestionChoices, Spec
 
 TEAM = "questioner"
 
@@ -46,7 +46,19 @@ SPEC_SCHEMA: dict[str, Any] = {
         "inputs": {**_STR_LIST, "description": "Sensors/inputs, by function, no part numbers."},
         "outputs": {**_STR_LIST, "description": "Displays/actuators/outputs, by function."},
         "requirements": {**_STR_LIST, "description": "Concrete, testable behaviours."},
-        "open_questions": {**_STR_LIST, "description": "Things only the user can decide."},
+        "open_questions": {
+            "type": "array",
+            "description": "Things only the user can decide, each with likely answers.",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["question", "options"],
+                "properties": {
+                    "question": {"type": "string"},
+                    "options": {**_STR_LIST, "description": "2-4 short likely answers."},
+                },
+            },
+        },
         "assumptions": {
             "type": "array",
             "items": {
@@ -82,6 +94,8 @@ Hard constraints:
   is vague, e.g. "something for my desk", "an alarm"), do NOT invent one. Ask 1-3 short,
   concrete questions in open_questions and keep the rest of the spec minimal.
 - Never more than 3 open questions. A clear request needs none.
+- Give each open question 2-4 short, distinct answer options (a few words each) that
+  cover the most likely choices. The user can still type something else.
 
 Reply with JSON only, matching the provided schema."""
 
@@ -111,10 +125,34 @@ def parse_response(text: str) -> dict[str, Any]:
         raise SpecParseError("reply is not a JSON object")
     try:
         assumptions = [Assumption.model_validate(a) for a in data.pop("assumptions", [])]
-        spec = Spec.model_validate({**data, "source": "LLM"})
-    except (ValidationError, TypeError) as exc:
+        questions, choices = _split_questions(data.pop("open_questions", []))
+        spec = Spec.model_validate({**data, "open_questions": questions, "source": "LLM"})
+    except (ValidationError, TypeError, KeyError) as exc:
         raise SpecParseError(f"reply does not match the spec schema: {exc}") from exc
-    return {"spec": spec, "assumptions": assumptions}
+    return {"spec": spec, "assumptions": assumptions, "choices": choices}
+
+
+def _split_questions(items: list[Any]) -> tuple[list[str], list[QuestionChoices]]:
+    """Question texts for the Spec, plus usable answer options for the Concierge's card.
+
+    Accepts plain strings too. Options are de-duplicated and capped at 4; a question with
+    fewer than 2 usable options is still asked, just without a dropdown.
+    """
+    questions: list[str] = []
+    choices: list[QuestionChoices] = []
+    for item in items:
+        if isinstance(item, str):
+            question, options = item, []
+        else:
+            question, options = item["question"], item.get("options", [])
+        question = question.strip()
+        if not question:
+            continue
+        questions.append(question)
+        unique = list(dict.fromkeys(o.strip() for o in options if o and o.strip()))[:4]
+        if len(unique) >= 2:
+            choices.append(QuestionChoices(question=question, options=unique))
+    return questions, choices
 
 
 def run(state: ProjectState, feedback: list[Issue]) -> dict[str, Any]:

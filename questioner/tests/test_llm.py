@@ -101,3 +101,27 @@ def test_schema_is_strict():
     assert set(schema["required"]) == set(schema["properties"])
     item = schema["properties"]["assumptions"]["items"]
     assert item["additionalProperties"] is False and set(item["required"]) == {"text", "reason"}
+
+
+def test_open_questions_carry_options():
+    reply = {
+        **GOOD,
+        "open_questions": [
+            {
+                "question": "Trigger?",
+                "options": ["Door", "Motion", "Door", " ", "Timer", "PIR", "X"],
+            },
+            {"question": "Colour?", "options": ["Red"]},
+        ],
+    }
+    updates = core.parse_response(json.dumps(reply))
+    assert updates["spec"].open_questions == ["Trigger?", "Colour?"]
+    choices = updates["choices"]
+    assert len(choices) == 1 and choices[0].question == "Trigger?"
+    assert choices[0].options == ["Door", "Motion", "Timer", "PIR"]  # deduped, max 4
+
+
+def test_open_question_schema_has_options():
+    item = core.SPEC_SCHEMA["properties"]["open_questions"]["items"]
+    assert item["additionalProperties"] is False
+    assert set(item["required"]) == {"question", "options"}

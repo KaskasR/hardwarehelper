@@ -42,45 +42,61 @@ def _design_reply(fn, *args, **kwargs) -> str:
     return core.render_package(state)
 
 
-def respond(
-    conv: core.Conversation | None, text: str, now: float
-) -> tuple[str, core.Conversation | None]:
-    """Reply to one message. Returns (reply text, conversation to store or None to clear)."""
+Turn = tuple[core.Reply, core.Conversation | None]
+
+
+def respond(conv: core.Conversation | None, text: str, now: float) -> Turn:
+    """Reply to one message. Returns (reply, conversation to store or None to clear)."""
     text = core.clean_prompt(text)
     if not text:
-        return core.HELP_TEXT, conv
+        return core.Reply(text=core.HELP_TEXT), conv
 
     if conv is not None and core.wants_reset(text):
-        return core.RESET_TEXT, None
+        return core.Reply(text=core.RESET_TEXT), None
     if conv is not None and core.is_expired(conv, now):
         conv = None
 
     if conv is None:
         return _start(text, now)
 
-    if core.wants_skip(text):
+    card = core.read_card_reply(text, conv.questions)
+    if card is not None:
+        kind, answers = card
+    else:
+        kind, answers = ("skip", "") if core.wants_skip(text) else ("answers", text)
+
+    if kind == "skip":
         state = ProjectState.model_validate(conv.state)
-        return _design_reply(pipeline.resume, state, start_at=FIRST_AFTER_QUESTIONER), None
+        return _design(pipeline.resume, state, start_at=FIRST_AFTER_QUESTIONER), None
 
-    prompt = core.merge_answers(conv.prompt, conv.questions, text)
-    return _design_reply(pipeline.run, prompt), None
+    prompt = core.merge_answers(conv.prompt, conv.questions, answers)
+    return _design(pipeline.run, prompt), None
 
 
-def _start(prompt: str, now: float) -> tuple[str, core.Conversation | None]:
+def _design(fn, *args, **kwargs) -> core.Reply:
+    return core.Reply(text=_design_reply(fn, *args, **kwargs))
+
+
+def _start(prompt: str, now: float) -> Turn:
     try:
         state = pipeline.run(prompt, stop_after="questioner")
     except Exception as exc:
-        return _error_reply(exc), None
+        return core.Reply(text=_error_reply(exc)), None
 
     spec = state.questioner.spec
     questions = list(spec.open_questions) if spec else []
     if questions:
+        choices = state.questioner.choices
         conv = core.Conversation(
             prompt=prompt,
             questions=questions,
             state=state.model_dump(mode="json"),
             updated_at=now,
         )
-        return core.format_questions(questions), conv
+        reply = core.Reply(
+            text=core.format_questions(questions, choices),
+            card=core.card_metadata(core.question_card(questions, choices)),
+        )
+        return reply, conv
 
-    return _design_reply(pipeline.resume, state, start_at=FIRST_AFTER_QUESTIONER), None
+    return _design(pipeline.resume, state, start_at=FIRST_AFTER_QUESTIONER), None
