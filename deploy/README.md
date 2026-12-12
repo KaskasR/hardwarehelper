@@ -1,5 +1,7 @@
 # Deploy: all five agents on one always-on Linux server
 
+Step-by-step version: [CHECKLIST.md](CHECKLIST.md).
+
 All agents run on one server so the Concierge is always reachable from ASI:One and
 the agent addresses never change. Each agent is its own process (own port, own seed).
 
