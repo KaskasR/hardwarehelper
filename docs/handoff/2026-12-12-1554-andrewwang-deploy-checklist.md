@@ -1,5 +1,5 @@
 # Deploy checklist
-2026-12-12 · andrewwang · andrewwang/deploy-checklist · PR #TBD
+2026-12-12 · andrewwang · andrewwang/deploy-checklist · PR #48
 
 **Changed:** new `deploy/CHECKLIST.md`: copy-pasteable server deploy (prereqs, prod `.env`
 table of every variable the code reads, build + in-image compile check, run loop with the
