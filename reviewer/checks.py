@@ -330,14 +330,20 @@ def libraries_pinned(state: ProjectState) -> list[Issue]:
     ]
 
 
+def _logic_voltage_unverified(module: Module) -> bool:
+    """TODO, or a cited value that still says part of it is unverified."""
+    lv = module.logic_voltage
+    return lv == "TODO" or "unverified" in lv.lower()
+
+
 def logic_voltage_unverified(state: ProjectState) -> list[Issue]:
-    """One warning listing chosen modules whose logic voltage is still TODO."""
+    """One warning listing chosen modules whose logic voltage is TODO or unverified."""
     modules = _modules()
     todo = sorted(
         {
             p.module_id
             for p in state.ideator.part_choices
-            if p.module_id in modules and modules[p.module_id].logic_voltage == "TODO"
+            if p.module_id in modules and _logic_voltage_unverified(modules[p.module_id])
         }
     )
     if not todo:
