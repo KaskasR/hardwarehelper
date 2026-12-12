@@ -12,6 +12,18 @@ reading the last 5 entries. Keep entries short and concrete.
 
 -->
 
+## 2026-12-12 · Andrewwang1003 (with Claude Code) · andrewwang/reviewer-checks
+**Changed:** New Reviewer checks. After ideator: `parts_in_library` (error). After builder:
+`parts_powered`, `pins_capable`, `module_pins_wired`, `libraries_pinned` (errors);
+`logic_voltage_unverified`, `sketch_matches_wiring` (warnings). Pin facts come from
+`library/boards/arduino_uno.yaml` via `load_board()`, modules via `load_all()`.
+**Broken / known issues:**
+- `sketch_matches_wiring` only sees constants named `*PIN*`; it warns on plant_alarm
+  (sketch says 8, Builder wires D2) until firmware is generated. Promote to error after.
+- `logic_voltage_unverified` warns on every run until modules cite logic levels that
+  don't say "unverified". `module_pins_wired` maps BOM lines to part choices by `role`.
+**Next:** 3.3V-vs-5V logic error and pin-count check once logic voltages are cited.
+
 ## 2026-12-12 · Andrewwang1003 (with Claude Code) · andrewwang/library-contract
 **Changed:** `library/schema.py`: `Pin.function` is now `shared.schemas.Signal` (same names
 as `WiringRow.signal`); optional `ref_prefix` (default `U`) names BOM refs; new `Board`
