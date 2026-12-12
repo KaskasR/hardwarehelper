@@ -1,0 +1,25 @@
+import pytest
+
+from concierge import core
+
+
+@pytest.mark.parametrize(
+    "prompt,expected",
+    [
+        ("temperature display with an OLED screen", "temp_oled"),
+        ("temperature display with an OLED", "temp_oled"),
+        ("plant moisture alarm with a buzzer", "plant_alarm"),
+        ("something completely different", "temp_oled"),
+    ],
+)
+def test_pick_fixture(prompt, expected):
+    assert core.pick_fixture(prompt) == expected
+
+
+def test_new_project():
+    s = core.new_project("plant alarm", project_id="abc")
+    assert s.project_id == "abc" and s.fixture_id == "plant_alarm"
+
+
+def test_render_empty_state():
+    assert core.render_package(core.new_project("x")).startswith("# Circuit design: x")
