@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from library.schema import MODULES_DIR, TODO, load_all, load_module
+from library.schema import MODULES_DIR, TODO, load_all, load_board, load_module
 
 LIBS_FILE = Path(__file__).resolve().parents[2] / "fixtures" / "arduino-libs.txt"
 PINNED = {
@@ -33,3 +33,25 @@ def test_specs_cite_a_page(path):
     for spec in load_module(path).key_specs:
         if spec.value != TODO:
             assert spec.page is not None, f"{spec.name} has a value but no page"
+
+
+FIXTURES_DIR = Path(__file__).resolve().parents[2] / "fixtures"
+
+
+def test_fixture_part_choices_exist_in_library():
+    """Every module the demo Ideator picks must be in the library (the Builder reads it)."""
+    import json
+
+    modules = load_all()
+    for path in sorted(FIXTURES_DIR.glob("*/part_choices.json")):
+        for choice in json.loads(path.read_text())["part_choices"]:
+            assert choice["module_id"] in modules, f"{path.parent.name}: {choice['module_id']}"
+
+
+def test_board_loads_and_pins_are_consistent():
+    board = load_board()
+    pins = board.pins
+    assert board.fqbn == "arduino:avr:uno"
+    assert set(pins.pwm) <= set(pins.digital)
+    assert set(pins.serial) <= set(pins.digital)
+    assert {pins.i2c_sda, pins.i2c_scl} <= set(pins.analog)

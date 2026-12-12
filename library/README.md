@@ -16,6 +16,7 @@ from: a datasheet page, or a file in the Arduino library's source.
 id: ssd1306_oled                     # must equal the file stem
 name: SSD1306 128x64 I2C OLED module # human-readable
 category: display                    # display | sensor | actuator | input | power | comms
+ref_prefix: U                        # optional, default U; BOM refs become <prefix><n>, e.g. BZ1
 breakout:
   name: "Generic 0.96in SSD1306 I2C OLED module"   # what you buy for the breadboard
   buy_link: TODO                     # URL, or TODO
@@ -32,7 +33,8 @@ i2c_addresses:                       # [] if not I2C
     source: "where this was verified"
 logic_voltage: TODO                  # e.g. "3.3V only", "3.3-5V", or TODO
 pinout:                              # module header pins, in silkscreen order if known
-  - {pin: VCC, function: power}
+  - {pin: VCC, function: power}      # function: power | ground | i2c_sda | i2c_scl | digital |
+                                     #   analog | pwm | spi | uart | onewire (= WiringRow.signal)
 gotchas:                             # things that bite people; each with a source or "(unverified)"
   - text: "..."
     source: "..."
@@ -42,6 +44,13 @@ datasheet:
 key_specs:                           # every value cites a datasheet page
   - {name: supply_voltage_range, value: TODO, unit: V, page: null}
 ```
+
+## Board
+
+`library/boards/arduino_uno.yaml` holds the Uno's pin facts (digital, analog, PWM, I2C,
+serial, power rails), each cited from the installed arduino:avr core. Load it with
+`library.schema.load_board()`. The Builder assigns pins from it and the Reviewer checks
+against it, so nobody hard-codes pin lists.
 
 ## Adding a module
 
