@@ -115,6 +115,12 @@ Hard constraints:
 - The board is always an Arduino Uno (5V logic); it is not a part, do not list it.
 - Choose modules ONLY from the catalog below, by module_id. Never invent a part.
 - One part choice per input/output the spec needs; the simplest set that meets the spec.
+  Never add parts the spec didn't ask for (status LEDs, extra buttons...): put those in
+  feature_ideas instead.
+- Match by function, not by the spec's exact wording: a spec "LCD", "screen" or "display"
+  can be covered by any catalog display module (say so in the reason).
+- A module must really do the job: a push button is not a joystick or a keypad, a buzzer
+  is not a speaker for music, a relay is not a motor driver.
 - If no catalog module can provide an input or output in the spec, list that item in
   "uncovered" and choose no part for it. Never use a module for a job it cannot do
   (e.g. a display as a buzzer). An empty part_choices list is fine if nothing fits.
@@ -231,7 +237,15 @@ def parse_response(text: str, modules: Mapping[str, Module]) -> dict[str, Any]:
     except (KeyError, TypeError, AttributeError, ValidationError) as exc:
         raise IdeasParseError(f"reply does not match the ideas schema: {exc!r}") from exc
 
-    uncovered = list(dict.fromkeys(uncovered))  # dedupe, keep order
+    # dedupe case-/space-insensitively, keep the first wording and order
+    seen: set[str] = set()
+    unique = []
+    for item in uncovered:
+        key = " ".join(item.lower().split())
+        if key not in seen:
+            seen.add(key)
+            unique.append(item)
+    uncovered = unique
     return {"part_choices": parts, "feature_ideas": ideas, "uncovered": uncovered}
 
 
