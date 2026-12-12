@@ -1,11 +1,19 @@
 """Questioner: turn the user's prompt into a Spec + assumptions. Pure: no network, no uagents.
 
 Owner A. Writes only ProjectState.questioner (spec, assumptions).
+
+The LLM call itself lives in questioner/llm.py. This module builds the request
+(`build_messages`, `SPEC_SCHEMA`), validates the reply (`parse_response`), and keeps the
+fixture fallback (`run`) used when no API key is configured.
 """
 
 from __future__ import annotations
 
+import json
+import re
 from typing import Any
+
+from pydantic import ValidationError
 
 from shared.fixtures import DEFAULT_FIXTURE, load_json
 from shared.schemas import Assumption, Issue, ProjectState, Spec
@@ -13,12 +21,99 @@ from shared.schemas import Assumption, Issue, ProjectState, Spec
 TEAM = "questioner"
 
 
-def run(state: ProjectState, feedback: list[Issue]) -> dict[str, Any]:
-    """Return updates for the questioner section.
+class SpecParseError(ValueError):
+    """The LLM reply could not be turned into a valid Spec."""
 
-    `feedback` holds Reviewer issues from a failed check (empty on the first try).
-    TODO(owner A): real clarifying questions + spec building; use `feedback` on retries.
-    """
+
+_STR_LIST = {"type": "array", "items": {"type": "string"}}
+
+# Strict JSON schema for the LLM reply: every property required, no extras.
+SPEC_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": [
+        "summary",
+        "power",
+        "inputs",
+        "outputs",
+        "requirements",
+        "open_questions",
+        "assumptions",
+    ],
+    "properties": {
+        "summary": {"type": "string", "description": "One or two sentences: what the device does."},
+        "power": {"type": "string", "description": "How it is powered, e.g. 'USB 5V'."},
+        "inputs": {**_STR_LIST, "description": "Sensors/inputs, by function, no part numbers."},
+        "outputs": {**_STR_LIST, "description": "Displays/actuators/outputs, by function."},
+        "requirements": {**_STR_LIST, "description": "Concrete, testable behaviours."},
+        "open_questions": {**_STR_LIST, "description": "Things only the user can decide."},
+        "assumptions": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["text", "reason"],
+                "properties": {"text": {"type": "string"}, "reason": {"type": "string"}},
+            },
+        },
+    },
+}
+
+SYSTEM_PROMPT = """\
+You are the Questioner in a team that designs small electronics projects for beginners.
+Turn the user's device description into a short, buildable spec.
+
+Hard constraints:
+- The board is always an Arduino Uno (5V logic). Do not suggest other boards.
+- Describe inputs and outputs by function (e.g. "temperature sensor", "128x64 OLED display"),
+  never by part number, brand or price. Another agent picks the parts.
+- Do not choose part types or technologies either (e.g. active vs passive buzzer,
+  resistive vs capacitive sensor, LCD vs OLED unless the user named it). That is the
+  parts agent's job; assumptions are about behaviour and use, not components.
+- Keep it small: the simplest device that does what the user asked. Do not add
+  inputs, outputs or features the user did not ask for (another agent suggests extras).
+- Requirements must not contradict each other.
+- Requirements must be concrete and testable (e.g. "update the reading every second").
+- When the user leaves something open, pick a sensible default and record it as an
+  assumption with a reason. Only put something in open_questions if no sensible default
+  exists and the user really must decide.
+
+Reply with JSON only, matching the provided schema."""
+
+
+def build_messages(state: ProjectState, feedback: list[Issue]) -> list[dict[str, str]]:
+    """Chat messages for the LLM. On a retry, the Reviewer's issues are appended."""
+    user = f"Device description: {state.prompt}"
+    if feedback:
+        problems = "\n".join(f"- {i.message}" for i in feedback)
+        user += f"\n\nA reviewer rejected your previous spec. Fix these problems:\n{problems}"
+    return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
+
+
+_FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
+
+
+def parse_response(text: str) -> dict[str, Any]:
+    """Validate an LLM reply into questioner-section updates (source="LLM")."""
+    match = _FENCE.match(text)
+    if match:
+        text = match.group(1)
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise SpecParseError(f"reply is not JSON: {exc}") from exc
+    if not isinstance(data, dict):
+        raise SpecParseError("reply is not a JSON object")
+    try:
+        assumptions = [Assumption.model_validate(a) for a in data.pop("assumptions", [])]
+        spec = Spec.model_validate({**data, "source": "LLM"})
+    except (ValidationError, TypeError) as exc:
+        raise SpecParseError(f"reply does not match the spec schema: {exc}") from exc
+    return {"spec": spec, "assumptions": assumptions}
+
+
+def run(state: ProjectState, feedback: list[Issue]) -> dict[str, Any]:
+    """Fixture fallback: canned spec for the closest fixture (used without an API key)."""
     data = load_json(state.fixture_id or DEFAULT_FIXTURE, "spec.json")
     return {
         "spec": Spec.model_validate(data["spec"]),
