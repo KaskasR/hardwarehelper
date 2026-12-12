@@ -73,10 +73,15 @@ Hard constraints:
 - Keep it small: the simplest device that does what the user asked. Do not add
   inputs, outputs or features the user did not ask for (another agent suggests extras).
 - Requirements must not contradict each other.
+- If the description includes the user's answers to follow-up questions, use them
+  and leave open_questions empty: the user will not be asked a second time.
 - Requirements must be concrete and testable (e.g. "update the reading every second").
-- When the user leaves something open, pick a sensible default and record it as an
-  assumption with a reason. Only put something in open_questions if no sensible default
-  exists and the user really must decide.
+- Small details the user left open (units, refresh rate, power source, thresholds):
+  pick a sensible default and record it as an assumption with a reason.
+- But if the request does not say what the device should sense or do (its core purpose
+  is vague, e.g. "something for my desk", "an alarm"), do NOT invent one. Ask 1-3 short,
+  concrete questions in open_questions and keep the rest of the spec minimal.
+- Never more than 3 open questions. A clear request needs none.
 
 Reply with JSON only, matching the provided schema."""
 
