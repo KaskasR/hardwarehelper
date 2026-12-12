@@ -94,6 +94,9 @@ class Reading(_M):
     expr: str  # e.g. "{OBJ}_sht31.readTemperature()" or "analogRead({PIN_AOUT})"
     unit: str  # ASCII, e.g. "C", "%RH", "raw"
     decimals: int = Field(default=1, ge=0, le=4)
+    # How the user finds an alarm threshold for this reading (shown in calibration mode
+    # when the spec has none). Must come from a cited source, e.g. a module gotcha.
+    calibrate: str = ""
 
 
 class FirmwareSnippet(_M):

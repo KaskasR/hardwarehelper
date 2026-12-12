@@ -103,6 +103,7 @@ firmware:
     {OBJ}_sht31.begin({I2C_ADDRESS});
   readings:                             # sensors: one float per reading each loop
     - {name: temperature, label: Temp, expr: "{OBJ}_sht31.readTemperature()", unit: C, decimals: 1}
+      # optional per reading: calibrate: "how to find a threshold (cited source)"
   show_begin: ""                        # displays: once per loop, before the readings
   show: ""                              # displays: once per reading ({LABEL} {VALUE} {UNIT} {DECIMALS})
   show_end: ""                          # displays: once per loop, after the readings
@@ -117,8 +118,12 @@ constant for module pin `<NAME>`, upper-cased with non-alphanumerics as `_`, so 
 as `const uint8_t <REF>_<PIN>_PIN = 2;` (or `A0`); the Reviewer's `sketch_matches_wiring`
 only recognizes names containing `PIN`. An unresolved placeholder is an error.
 
-The alarm: if the design has an actuator, it fires while the first reading is above
-`THRESHOLD`, a placeholder declared with a `TODO: calibrate` comment (not a real value).
+The alarm: if the design has an actuator, it fires while a reading (the spec's
+`threshold.reading`, else the first one) is above/below `Spec.threshold`. The threshold is
+used only if its unit matches the reading's `unit`. With no usable threshold the sketch
+starts in calibration mode: alarm off, readings on Serial, the reading's `calibrate:` text
+as instructions, and a commented-out `#define THRESHOLD` for the user to fill in (no
+number is invented). The Reviewer's `threshold_missing` warns in that case.
 Keep labels and units ASCII (the default display font has no degree sign) and strings
 in `F()`; an SSD1306 128x64 frame buffer already takes 1 KB of the Uno's 2 KB SRAM.
 
