@@ -4,6 +4,8 @@ Add new lines under **Unreleased** (don't edit other lines; avoids merge conflic
 
 ## Unreleased
 
+- Builder compiles firmware with arduino-cli (`builder/compile.py`), called from the Builder agent.
+
 ## v0.1.0 — 2026-12-12
 
 - Repo scaffold: uv project (Python 3.12), shared schemas with section ownership
