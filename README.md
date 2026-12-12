@@ -27,7 +27,7 @@ Requires [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 for you).
 Compiling sketches also needs [arduino-cli](https://arduino.github.io/arduino-cli/).
 
 ```bash
-git clone https://github.com/KaskasR/<repo>.git && cd <repo>
+git clone https://github.com/KaskasR/hardwarehelper.git && cd hardwarehelper
 uv sync
 cp .env.example .env    # set DEV_NAME and one random seed per agent
 ```

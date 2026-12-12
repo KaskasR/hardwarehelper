@@ -20,7 +20,7 @@ one address and steal each other's messages.** So:
 sudo mkdir -p /srv/circuit-agent && sudo chmod 700 /srv/circuit-agent
 sudo cp .env.example /srv/circuit-agent/.env   # then fill in prod values
 sudo chmod 600 /srv/circuit-agent/.env
-git clone https://github.com/KaskasR/<repo>.git /srv/circuit-agent/src
+git clone https://github.com/KaskasR/hardwarehelper.git /srv/circuit-agent/src
 cd /srv/circuit-agent/src
 docker build -f deploy/Dockerfile -t circuit-agent .
 ```
