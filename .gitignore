@@ -23,9 +23,10 @@ dist/
 *.hex
 *.elf
 
-# uAgents local state
+# uAgents local state (each agent writes <address-prefix>_data.json in the cwd)
 *.agent_data.json
 agent_data*.json
+agent1*_data.json
 
 # OS / editors
 .DS_Store
