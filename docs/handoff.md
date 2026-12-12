@@ -12,6 +12,23 @@ reading the last 5 entries. Keep entries short and concrete.
 
 -->
 
+## 2026-12-12 · Andrewwang1003 (with Claude Code) · andrewwang/builder-compile
+**Changed:** New `builder/compile.py`: `compile_firmware(fw)` writes the sketch to a temp
+folder, runs `arduino-cli compile --fqbn arduino:avr:uno`, and returns a copy with
+`compile_status` ("ok"/"failed") and `compiler_output` (last 4000 chars) filled in. If
+arduino-cli is missing, the status stays "not_run" (Reviewer warning, no retries).
+`builder/agent.py` calls it after `core.run` (via `asyncio.to_thread`). `core.py` is still pure.
+Tests in `builder/tests/test_compile.py`.
+**Broken / known issues:**
+- Compile tests skip when arduino-cli isn't on PATH, which includes the CI python job.
+- `compile_firmware` doesn't install libraries; run `scripts/arduino_setup.sh` first.
+  (On B's machine `temp_oled` currently fails: Adafruit SHT31 is missing and GFX is 2.0.0,
+  not the pinned 2.0.1. That's an environment problem, not a code problem.)
+- `pipeline.py` doesn't compile yet, so in-process runs still show `not_run`.
+**Next:**
+- Co-owned: `pipeline.py` should call `builder.compile.compile_firmware` on the builder
+  firmware right after the builder step, before the Reviewer check (also fixes the Concierge path).
+- B: Builder BOM + wiring from `ideator.part_choices` + library (add soil-moisture and buzzer modules); then LCSC lookup.
 ## 2026-12-12 · Andrewwang1003 (with Claude Code) · andrewwang/library-contract
 **Changed:** `library/schema.py`: `Pin.function` is now `shared.schemas.Signal` (same names
 as `WiringRow.signal`); optional `ref_prefix` (default `U`) names BOM refs; new `Board`

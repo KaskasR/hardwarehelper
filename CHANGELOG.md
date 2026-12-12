@@ -4,6 +4,7 @@ Add new lines under **Unreleased** (don't edit other lines; avoids merge conflic
 
 ## Unreleased
 
+- Builder compiles firmware with arduino-cli (`builder/compile.py`), called from the Builder agent.
 - Library: Uno board pin file, soil-moisture and buzzer modules, typed pin functions.
 
 ## v0.1.0 — 2026-12-12

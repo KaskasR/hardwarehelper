@@ -1,8 +1,8 @@
 """Builder: BOM, datasheet facts, wiring, firmware, quote. Pure: no network, no uagents.
 
 Owner B. Writes only ProjectState.builder (bom, datasheets, wiring, firmware, quote).
-Network lookups (LCSC price/stock, datasheets, gists) and the arduino-cli compile will
-live in separate modules called from agent.py, not here.
+Network lookups (LCSC price/stock, datasheets, gists) will live in separate modules
+called from agent.py, not here. The arduino-cli compile lives in builder/compile.py.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ def run(state: ProjectState, feedback: list[Issue]) -> dict[str, Any]:
         sketch_name=sketch_name,
         sketch=sketch,
         libraries=load_json(fid, "firmware.json")["libraries"],
-        compile_status="not_run",  # TODO(owner B): compile via arduino-cli outside core.py
+        compile_status="not_run",  # filled in by builder/compile.py
         source="FIXTURE",
     )
     return {
