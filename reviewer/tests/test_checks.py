@@ -582,3 +582,30 @@ def test_out_of_stock_zero_and_below_qty():
 def test_price_checks_run_after_builder():
     names = {c.__name__ for c in reviewer_core.CHECKS_AFTER["builder"]}
     assert {"lcsc_unknown", "price_missing", "out_of_stock"} <= names
+
+
+# ---- uncovered_items
+
+
+def _with_uncovered(items: list[str]) -> ProjectState:
+    return apply_result(ProjectState(project_id="p", prompt="x"), "ideator", {"uncovered": items})
+
+
+def test_uncovered_empty():
+    assert checks.uncovered_items(_with_uncovered([])) == []
+
+
+def test_uncovered_one_warning_in_order_without_duplicates():
+    issues = checks.uncovered_items(_with_uncovered(["GPS", "buzzer", "GPS", "camera"]))
+    assert len(issues) == 1
+    issue = issues[0]
+    assert issue.check == "uncovered_items" and issue.team == "ideator"
+    assert issue.severity == "warning" and issue.ref is None
+    assert issue.message == "The parts library can't cover yet: GPS, buzzer, camera."
+
+
+def test_uncovered_never_burns_ideator_retries():
+    state = apply_result(_full_state("temp_oled"), "ideator", {"uncovered": ["GPS"]})
+    issues = reviewer_core.review("ideator", state)
+    assert [i.check for i in issues if i.severity == "warning"] == ["uncovered_items"]
+    assert reviewer_core.errors(issues) == []

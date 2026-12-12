@@ -463,3 +463,22 @@ def out_of_stock(state: ProjectState) -> list[Issue]:
     """Lines whose known LCSC stock is below the quantity needed (0 included)."""
     refs = [b.ref for b in state.builder.bom if b.pcb.stock is not None and b.pcb.stock < b.qty]
     return _refs_warning("out_of_stock", refs, "Not enough LCSC stock for")
+
+
+def uncovered_items(state: ProjectState) -> list[Issue]:
+    """One warning listing spec items the parts library can't cover yet.
+
+    Warning only: a retry can't add library modules, so it must not burn Ideator retries.
+    """
+    items = list(dict.fromkeys(state.ideator.uncovered))
+    if not items:
+        return []
+    return [
+        Issue(
+            check="uncovered_items",
+            team="ideator",
+            severity="warning",
+            ref=None,
+            message=f"The parts library can't cover yet: {', '.join(items)}.",
+        )
+    ]
