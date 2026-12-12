@@ -3,7 +3,8 @@
 Our public link is the Concierge in ASI:One, so its Agentverse profile is our storefront:
 people see it when they find the agent, and ASI:One uses it to decide when to route a
 request to us. This file holds the text to paste into the Agentverse dashboard. The look
-(colors, tone) can change later; keep facts in line with `docs/spec.md`.
+(colors, tone) can change later; keep facts in line with `docs/spec.md`. Facts below were
+checked against `main` at the commit named in this PR's handoff note.
 
 **Where to paste:** sign in to Agentverse with the account that owns the running Concierge
 (today that's Kasra's, `concierge-dev-kasra`, profile:
@@ -38,7 +39,7 @@ one-line description in the table at the end.
 ## 3. Keywords / tags
 
 `arduino`, `electronics`, `circuit design`, `hardware`, `maker`, `parts list`, `BOM`,
-`LCSC`, `wiring`, `firmware`, `PCB`, `innovationlab`, `hackathon`
+`LCSC`, `wiring`, `firmware`, `I2C`, `sensors`, `PCB`, `innovationlab`, `hackathon`
 
 ## 4. Avatar brief
 
@@ -68,34 +69,43 @@ Just chat with me. For example:
 
 - *temperature display with an OLED*
 - *plant moisture alarm with a buzzer*
-- *humidity monitor that beeps above 70%*
+- *humidity monitor with a buzzer*
+- *motion-activated relay*
 - *an alarm* (vague is fine: I'll ask a few quick questions in a card)
 
 ## What you get
 
 - **Spec**: what the device does, plus the assumptions I made
 - **Parts list**: prototype breakout boards plus the bare chips for a PCB, with LCSC part
-  numbers, price and stock where known
+  numbers where confirmed (`C_TODO` otherwise); price and stock come live from LCSC when
+  an LCSC API key is configured, otherwise they show `?`
 - **Why these parts**: one line per part
-- **Wiring table**: pin by pin, for the Arduino Uno
-- **Firmware**: an Arduino sketch, checked with `arduino-cli compile`
+- **Wiring table**: pin by pin, for the Arduino Uno (I2C bus, SPI, UART via SoftwareSerial,
+  OneWire, analog, digital and PWM pins)
+- **Firmware**: an Arduino sketch generated from your design, with pinned library versions,
+  compiled with `arduino-cli`. Alarms come in calibration mode: the sketch prints the
+  readings over Serial and you set the trigger level; I don't guess a number
 - **Feature ideas**: what to add next
 - **Reviewer notes**: anything you should double-check
 
-Example (excerpt; prices and some part numbers are still being filled in):
+Example (excerpt for *temperature display with an OLED*, run without an LCSC key):
 
-| Ref | Role | Prototype part | Chip | LCSC |
-|---|---|---|---|---|
-| U1 | microcontroller board | Arduino Uno R3 | ATmega328P | C33901 |
-| U2 | display | 0.96in SSD1306 128x64 I2C OLED module | SSD1306 | C_TODO |
-| U3 | temperature sensor | SHT31 temperature/humidity breakout | SHT31 | C80862 |
+| Ref | Role | Prototype part | Chip | LCSC | Price | Stock |
+|---|---|---|---|---|---|---|
+| U1 | microcontroller board | Arduino Uno R3 | ATmega328P | C33901 | ? | ? |
+| U2 | display | DFRobot DFR0486 Gravity: I2C OLED-128x64 Display (0.96in, SSD1306) | SSD1306 | C_TODO | ? | ? |
+| U3 | temperature sensor | Adafruit Sensirion SHT31-D Temperature & Humidity Sensor (product 2857, STEMMA QT) | SHT31 | C80862 | ? | ? |
 
 | Uno pin | Part | Part pin | Net |
 |---|---|---|---|
 | 5V | U2 | VCC | 5V |
-| A4 | U2 | SDA | SDA |
 | A5 | U2 | SCL | SCL |
-| GND | U2 | GND | GND |
+| A4 | U2 | SDA | SDA |
+| A5 | U3 | SCL | SCL |
+| A4 | U3 | SDA | SDA |
+
+Libraries: Adafruit SSD1306@2.5.18, Adafruit GFX Library@2.0.1, Adafruit BusIO@1.17.4,
+Adafruit SHT31 Library@2.2.2.
 
 ## How it works
 
@@ -106,17 +116,26 @@ You ──chat──▶ Concierge ──▶ Questioner ──▶ Ideator ──�
                         Reviewer checks every handoff (plain code, no LLM)
 ```
 
-- **Questioner** turns your request into a spec and asks if something's unclear.
-- **Ideator** picks parts from a curated library where every spec cites a datasheet.
-- **Builder** looks up parts, wires them to the Uno and writes the firmware.
-- **Reviewer** checks every step (no pin used twice, no I2C address clashes, the sketch
-  compiles) and sends mistakes back to the agent that made them.
+- **Questioner** turns your request into a spec. If the request is vague, I ask a few
+  follow-up questions first.
+- **Ideator** picks parts from a curated library where every spec cites a datasheet, and
+  only the parts your spec asks for.
+- **Builder** looks up parts, wires them to the Uno, generates the firmware and compiles
+  it with arduino-cli.
+- **Reviewer** checks every step in plain code: no pin used twice, no I2C address clashes,
+  pins that can do the job, every module powered, the sketch matches the wiring and
+  compiles, libraries pinned, and a warning where a part's logic voltage isn't verified
+  for the Uno's 5V. Errors go back to the agent that made them (up to 2 retries); on a
+  retry the Builder moves clashing pins or drops the code snippet that broke the compile.
 
 ## Good to know
 
 - Arduino Uno only, for now.
-- Parts come only from our curated library. If something isn't covered yet, I'll say so
-  instead of making parts up.
+- Parts come only from our curated library: 11 modules today (growing): Arduino-ready
+  boards for an LED, push button, relay, PIR motion sensor, light sensor (LDR), SG90
+  servo, DS18B20 temperature probe, SHT31 temperature/humidity sensor, SSD1306 OLED,
+  active buzzer and capacitive soil moisture sensor. If something isn't covered yet,
+  I'll say so instead of making parts up.
 - Unknown part numbers show as `C_TODO` and unknown prices as `?`. I don't guess.
 
 ## Links
@@ -132,5 +151,5 @@ You ──chat──▶ Concierge ──▶ Questioner ──▶ Ideator ──�
 |---|---|---|
 | Questioner | Circuit Design: Questioner | Turns a device request into a spec; asks clarifying questions. |
 | Ideator | Circuit Design: Ideator | Picks parts from a curated, datasheet-cited library and suggests features. |
-| Builder | Circuit Design: Builder | Parts lookup, Arduino Uno wiring and firmware that compiles. |
-| Reviewer | Circuit Design: Reviewer | Plain-code checks at every handoff; sends mistakes back. |
+| Builder | Circuit Design: Builder | Parts list with LCSC lookup, Arduino Uno wiring, generated firmware compiled with arduino-cli. |
+| Reviewer | Circuit Design: Reviewer | Plain-code checks at every handoff (pins, I2C addresses, power, sketch vs wiring); sends mistakes back. |
