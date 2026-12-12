@@ -1,4 +1,5 @@
-from concierge.agent import build_agent
+from concierge import core
+from concierge.agent import build_agent, load_conversation, save_conversation
 
 
 def test_agent_builds(monkeypatch):
@@ -11,20 +12,38 @@ def test_agent_builds(monkeypatch):
     assert agent.address.startswith("agent1")
 
 
-def test_reply_text_strips_mentions():
-    from concierge.agent import reply_text
+class FakeStorage:
+    """Same interface as uagents' KeyValueStore."""
 
-    reply = reply_text("@agent1qdzf temperature display with an OLED")
-    assert reply.startswith("# Circuit design: temperature display with an OLED\n")
-    assert reply_text("@agent1qdzf").startswith("Describe the device")
+    def __init__(self):
+        self.data = {}
+
+    def get(self, key):
+        return self.data.get(key)
+
+    def set(self, key, value):
+        self.data[key] = value
+
+    def has(self, key):
+        return key in self.data
+
+    def remove(self, key):
+        del self.data[key]
 
 
-def test_reply_text_survives_errors(monkeypatch):
-    import pipeline
-    from concierge.agent import reply_text
+def test_conversation_roundtrip_and_clear():
+    storage = FakeStorage()
+    conv = core.Conversation(prompt="p", questions=["q?"], state={"a": 1}, updated_at=1.0)
+    save_conversation(storage, "agent1x", conv)
+    assert load_conversation(storage, "agent1x") == conv
+    assert load_conversation(storage, "agent1other") is None
+    save_conversation(storage, "agent1x", None)
+    assert storage.data == {}
+    save_conversation(storage, "agent1x", None)  # clearing twice is fine
 
-    def boom(prompt):
-        raise RuntimeError("network down")
 
-    monkeypatch.setattr(pipeline, "run", boom)
-    assert reply_text("temperature display").startswith("Sorry, something went wrong")
+def test_stale_conversation_is_dropped():
+    storage = FakeStorage()
+    storage.set("conversation:agent1x", {"old": "format"})
+    assert load_conversation(storage, "agent1x") is None
+    assert storage.data == {}

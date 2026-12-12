@@ -44,13 +44,37 @@ def run(
     project_id: str | None = None,
     teams: Sequence[tuple[str, TeamFn]] = DEFAULT_TEAMS,
     max_retries: int = MAX_RETRIES,
+    stop_after: str | None = None,
 ) -> ProjectState:
-    """Run every stage with Reviewer checks between them; return the final state."""
+    """Run every stage with Reviewer checks between them; return the final state.
+
+    `stop_after="questioner"` returns right after that stage (and its checks), so the
+    Concierge can ask follow-up questions; continue later with `resume`.
+    """
     state = concierge_core.new_project(prompt, project_id=project_id)
+    return resume(state, teams=teams, max_retries=max_retries, stop_after=stop_after)
+
+
+def resume(
+    state: ProjectState,
+    *,
+    start_at: str | None = None,
+    teams: Sequence[tuple[str, TeamFn]] = DEFAULT_TEAMS,
+    max_retries: int = MAX_RETRIES,
+    stop_after: str | None = None,
+) -> ProjectState:
+    """Run stages from `start_at` (default: the first) onward, on an existing state.
+
+    Earlier stages are treated as done, but a Reviewer error can still send work back
+    to them (the retry rule is the same as in `run`).
+    """
     order = [name for name, _ in teams]
     fns = dict(teams)
+    first = order.index(start_at) if start_at else 0
 
     for idx, (stage, fn) in enumerate(teams):
+        if idx < first:
+            continue
         state = apply_result(state, stage, fn(state, []))
         retries = 0
         while True:
@@ -69,6 +93,8 @@ def run(
                 state = apply_result(state, name, fns[name](state, feedback))
 
         state = apply_result(state, "reviewer", {"issues": [*state.reviewer.issues, *issues]})
+        if stage == stop_after:
+            break
 
     return state
 
