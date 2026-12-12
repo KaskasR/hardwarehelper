@@ -35,7 +35,12 @@ def make_quote(bom: list[BomLine]) -> Quote:
     """Sum PCB-side prices; any line without a price is listed in missing_prices."""
     missing = [b.ref for b in bom if b.pcb.unit_price_usd is None]
     total = None if missing else sum(b.qty * (b.pcb.unit_price_usd or 0.0) for b in bom)
-    source = "FIXTURE" if any(b.source == "FIXTURE" for b in bom) else "LIVE"
+    if any(b.source == "FIXTURE" for b in bom):
+        source = "FIXTURE"
+    elif bom and all(b.source == "LIVE" for b in bom):
+        source = "LIVE"
+    else:
+        source = "LIBRARY"
     notes = "Prices unknown until LCSC lookup is implemented." if missing else ""
     return Quote(pcb_parts_total_usd=total, missing_prices=missing, notes=notes, source=source)
 
