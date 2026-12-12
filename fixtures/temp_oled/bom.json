@@ -1,0 +1,32 @@
+{
+  "bom": [
+    {
+      "ref": "U1",
+      "role": "microcontroller board",
+      "qty": 1,
+      "prototype": {"breakout_name": "Arduino Uno R3", "buy_link": null},
+      "pcb": {"chip": "ATmega328P", "lcsc": "C_TODO", "jlcpcb_class": null, "unit_price_usd": null, "stock": null},
+      "source": "FIXTURE"
+    },
+    {
+      "ref": "U2",
+      "role": "display",
+      "qty": 1,
+      "prototype": {"breakout_name": "SSD1306 128x64 I2C OLED module", "buy_link": null},
+      "pcb": {"chip": "SSD1306", "lcsc": "C_TODO", "jlcpcb_class": null, "unit_price_usd": null, "stock": null},
+      "source": "FIXTURE"
+    },
+    {
+      "ref": "U3",
+      "role": "temperature sensor",
+      "qty": 1,
+      "prototype": {"breakout_name": "SHT31 temperature/humidity breakout", "buy_link": null},
+      "pcb": {"chip": "SHT31", "lcsc": "C_TODO", "jlcpcb_class": null, "unit_price_usd": null, "stock": null},
+      "source": "FIXTURE"
+    }
+  ],
+  "datasheets": [
+    {"ref": "U2", "key": "supply_voltage_range", "value": null, "unit": "V", "page": null, "datasheet_path": null, "source": "FIXTURE"},
+    {"ref": "U3", "key": "temperature_accuracy", "value": null, "unit": "degC", "page": null, "datasheet_path": null, "source": "FIXTURE"}
+  ]
+}

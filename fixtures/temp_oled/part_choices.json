@@ -1,0 +1,40 @@
+{
+  "part_choices": [
+    {
+      "role": "display",
+      "module_id": "ssd1306_oled",
+      "name": "SSD1306 128x64 I2C OLED module",
+      "reason": "FIXTURE: shares the I2C bus with the sensor, so only two signal wires are needed",
+      "alternatives": [
+        {"name": "16x2 character LCD with I2C backpack", "why_not": "FIXTURE: bulkier and cannot draw graphics"}
+      ],
+      "i2c_address": "0x3C",
+      "source": "FIXTURE"
+    },
+    {
+      "role": "temperature sensor",
+      "module_id": "sht31",
+      "name": "SHT31 temperature/humidity breakout",
+      "reason": "FIXTURE: I2C, different address from the OLED, maintained Adafruit library",
+      "alternatives": [
+        {"name": "DS18B20", "why_not": "FIXTURE: one-wire bus needs an extra pin and library; no humidity"}
+      ],
+      "i2c_address": "0x44",
+      "source": "FIXTURE"
+    }
+  ],
+  "feature_ideas": [
+    {
+      "title": "Min/max memory",
+      "description": "FIXTURE: Track the lowest and highest reading since power-on and show them on a second line.",
+      "extra_parts": [],
+      "source": "FIXTURE"
+    },
+    {
+      "title": "Comfort alarm",
+      "description": "FIXTURE: Beep when the temperature leaves a set range.",
+      "extra_parts": ["active buzzer"],
+      "source": "FIXTURE"
+    }
+  ]
+}

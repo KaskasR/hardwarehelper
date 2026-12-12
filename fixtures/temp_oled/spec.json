@@ -1,0 +1,16 @@
+{
+  "spec": {
+    "summary": "FIXTURE: Shows the current room temperature and humidity on a small OLED screen.",
+    "board": "arduino:avr:uno",
+    "power": "USB 5V",
+    "inputs": ["temperature + humidity sensor (I2C)"],
+    "outputs": ["128x64 monochrome OLED (I2C)"],
+    "requirements": ["Refresh the reading about once per second", "Show degrees Celsius"],
+    "open_questions": [],
+    "source": "FIXTURE"
+  },
+  "assumptions": [
+    {"text": "Indoor use only", "reason": "FIXTURE: user did not mention enclosure or weatherproofing"},
+    {"text": "Celsius display", "reason": "FIXTURE: default when units are not specified"}
+  ]
+}

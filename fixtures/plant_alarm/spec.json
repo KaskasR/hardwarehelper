@@ -1,0 +1,16 @@
+{
+  "spec": {
+    "summary": "FIXTURE: Beeps when a potted plant's soil gets too dry.",
+    "board": "arduino:avr:uno",
+    "power": "USB 5V",
+    "inputs": ["soil moisture sensor (analog)"],
+    "outputs": ["buzzer"],
+    "requirements": ["Check moisture every few seconds", "Beep while the soil is below the dry threshold"],
+    "open_questions": [],
+    "source": "FIXTURE"
+  },
+  "assumptions": [
+    {"text": "Dry threshold is calibrated by hand", "reason": "FIXTURE: sensor readings vary with soil type"},
+    {"text": "One plant per device", "reason": "FIXTURE: user mentioned a single plant"}
+  ]
+}

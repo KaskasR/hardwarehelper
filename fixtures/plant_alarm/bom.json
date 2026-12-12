@@ -1,0 +1,31 @@
+{
+  "bom": [
+    {
+      "ref": "U1",
+      "role": "microcontroller board",
+      "qty": 1,
+      "prototype": {"breakout_name": "Arduino Uno R3", "buy_link": null},
+      "pcb": {"chip": "ATmega328P", "lcsc": "C_TODO", "jlcpcb_class": null, "unit_price_usd": null, "stock": null},
+      "source": "FIXTURE"
+    },
+    {
+      "ref": "U2",
+      "role": "moisture sensor",
+      "qty": 1,
+      "prototype": {"breakout_name": "Capacitive soil moisture sensor module", "buy_link": null},
+      "pcb": {"chip": "TODO", "lcsc": "C_TODO", "jlcpcb_class": null, "unit_price_usd": null, "stock": null},
+      "source": "FIXTURE"
+    },
+    {
+      "ref": "BZ1",
+      "role": "alarm",
+      "qty": 1,
+      "prototype": {"breakout_name": "Active buzzer module", "buy_link": null},
+      "pcb": {"chip": "active buzzer", "lcsc": "C_TODO", "jlcpcb_class": null, "unit_price_usd": null, "stock": null},
+      "source": "FIXTURE"
+    }
+  ],
+  "datasheets": [
+    {"ref": "BZ1", "key": "rated_voltage", "value": null, "unit": "V", "page": null, "datasheet_path": null, "source": "FIXTURE"}
+  ]
+}
