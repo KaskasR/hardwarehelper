@@ -49,7 +49,8 @@ docker logs -f ca-concierge
 ## Register on Agentverse / connect to ASI:One
 
 1. `docker logs ca-concierge` and open the **Agent Inspector** link it prints.
-2. Click **Connect** and choose **Mailbox**. Repeat for every agent.
+2. Click **Connect** and choose **Mailbox**. Only the Concierge uses a mailbox by default;
+   repeat for a team agent only if `AGENT_MAILBOX` or `<TEAM>_MAILBOX` is true.
 3. In Agentverse, confirm the Concierge shows the Agent Chat Protocol in its manifest
    (we include it with `publish_manifest=True`).
 4. Put each agent's address and Agentverse link in the root README table.

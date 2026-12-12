@@ -95,8 +95,7 @@ for a in questioner ideator builder reviewer concierge; do echo "== $a"; docker 
       `AGENT_MAILBOX=true` / `<TEAM>_MAILBOX=true`: repeat the two steps above for each one.
 - [ ] agentverse.ai, **Agents**, `concierge`: the manifest lists the Agent Chat Protocol
       (`publish_manifest=True` in `concierge/agent.py`).
-- [ ] Paste the profile (name, handle, README) from `deploy/agentverse-profile.md`
-      (in PR #44, branch `andrewwang/agentverse-profile`, if not on `main` yet).
+- [ ] Paste the profile (name, handle, README) from `deploy/agentverse-profile.md`.
 - [ ] Put each agent's address and Agentverse link in the root `README.md` table.
 
 ## 6. Smoke test
