@@ -16,6 +16,10 @@ pins:
   pwm: [D3, D5, D6, D9, D10, D11]
   i2c_sda: A4
   i2c_scl: A5
+  spi_mosi: D11
+  spi_miso: D12
+  spi_sck: D13
+  spi_ss: D10
   serial: [D0, D1]
   power: [5V, 3V3]  # header labels (unverified against silkscreen)
   ground: [GND]
@@ -28,6 +32,8 @@ sources:
     source: "arduino:avr 1.8.8 variants/standard/pins_arduino.h line 35 (digitalPinHasPWM, non-ATmega8)"
   - value: "I2C SDA=18 (A4), SCL=19 (A5)"
     source: "arduino:avr 1.8.8 variants/standard/pins_arduino.h lines 48-49 (PIN_WIRE_SDA/SCL)"
+  - value: "SPI SS=10, MOSI=11, MISO=12, SCK=13"
+    source: "arduino:avr 1.8.8 variants/standard/pins_arduino.h lines 38-41 (PIN_SPI_SS/MOSI/MISO/SCK)"
   - value: "5V, 3V3 and GND header labels"
     source: "(unverified)"
   - value: "MCU package ATMEGA328P-PU (DIP-28, socketed)"

@@ -4,9 +4,10 @@ Owner B. Pure: no network, no subprocess. Compiling happens in builder/compile.p
 
 Each library module may carry a `firmware` snippet block (library/schema.py
 FirmwareSnippet, documented in library/README.md). This module stitches them together:
-includes (deduped), one pin constant per wired signal pin, globals, setup(), and a loop()
-that reads every sensor, prints to Serial, draws on any display and, if there is an
-actuator, drives it from a placeholder threshold on the first reading.
+includes (deduped), one pin constant per wired signal pin (digital/analog/pwm/onewire/uart
+and SPI cs; see _gets_constant), globals, setup(), and a loop() that reads every sensor,
+prints to Serial, draws on any display and, if there is an actuator, drives it from a
+placeholder threshold on the first reading.
 """
 
 from __future__ import annotations
@@ -18,7 +19,9 @@ from library.schema import Module, Reading
 from shared.schemas import BomLine, Firmware, PartChoice, WiringRow
 
 SKETCH_NAME = "circuit"
-PIN_SIGNALS = {"digital", "analog", "pwm"}  # signals that get a `const uint8_t ..._PIN`
+# Signals whose wiring rows get a `const uint8_t <REF>_<PIN>_PIN`. SPI rows get one only for
+# the `cs` pin: mosi/miso/sck sit on the hardware SPI pins, driven by the SPI library.
+PIN_SIGNALS = {"digital", "analog", "pwm", "onewire", "uart"}
 _PLACEHOLDER = re.compile(r"\{([A-Z][A-Z0-9_]*)\}")  # C++ braces like `{` or `{}` never match
 _INDENT = "  "
 
@@ -46,6 +49,13 @@ def pin_value(board_pin: str) -> str:
     if re.fullmatch(r"A\d+", board_pin):
         return board_pin
     raise FirmwareError(f"Board pin {board_pin!r} can't be a pin constant.")
+
+
+def _gets_constant(module: Module, row: WiringRow) -> bool:
+    """Whether this wiring row gets a pin constant (and so a {PIN_<NAME>} placeholder)."""
+    if row.signal == "spi":
+        return any(p.pin == row.part_pin and p.role == "cs" for p in module.pinout)
+    return row.signal in PIN_SIGNALS
 
 
 def _c_string(text: str) -> str:
@@ -78,7 +88,7 @@ class _Part:
         self.pins = [
             (pin_constant(w.part_ref, w.part_pin), pin_value(w.board_pin), w)
             for w in wiring
-            if w.part_ref == line.ref and w.signal in PIN_SIGNALS
+            if w.part_ref == line.ref and _gets_constant(module, w)
         ]
         self.values = {"REF": self.ref, "OBJ": self.obj}
         for const, _, w in self.pins:
