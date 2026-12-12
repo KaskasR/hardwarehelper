@@ -4,6 +4,7 @@ Add new lines under **Unreleased** (don't edit other lines; avoids merge conflic
 
 ## Unreleased
 
+- Builder compiles firmware with arduino-cli (`builder/compile.py`), called from the Builder agent.
 - Questioner builds the spec with the ASI:One LLM (fixture fallback without a key).
 - Concierge strips leading `@mentions` that ASI:One adds to chat messages.
 
