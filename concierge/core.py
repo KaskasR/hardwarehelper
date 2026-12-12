@@ -6,10 +6,20 @@ Owner A. The Concierge owns only ProjectState's top-level metadata
 
 from __future__ import annotations
 
+import re
 import uuid
 
 from shared.fixtures import DEFAULT_FIXTURE
 from shared.schemas import ProjectState
+
+# ASI:One keeps "@agent1..." / "@handle" mentions at the start of the message text.
+_LEADING_MENTIONS = re.compile(r"^(?:\s*@\S+)+")
+
+
+def clean_prompt(text: str) -> str:
+    """Strip leading @mentions and surrounding whitespace from a chat message."""
+    return _LEADING_MENTIONS.sub("", text).strip()
+
 
 # Scaffold only: keyword -> fixture. Replaced by the real Questioner flow later.
 _KEYWORDS = {
@@ -34,11 +44,21 @@ def new_project(prompt: str, project_id: str | None = None) -> ProjectState:
     )
 
 
+def spec_is_live(state: ProjectState) -> bool:
+    spec = state.questioner.spec
+    return spec is not None and spec.source != "FIXTURE"
+
+
 def render_package(state: ProjectState) -> str:
     """Human-readable final package, used by the CLI and as the ASI:One chat reply."""
     out: list[str] = [f"# Circuit design: {state.prompt}", ""]
     if state.fixture_id:
-        out += [f"_Demo data (fixture `{state.fixture_id}`): no real part numbers or prices._", ""]
+        demo = "parts, wiring and firmware" if spec_is_live(state) else "everything"
+        out += [
+            f"_Demo data for {demo} (fixture `{state.fixture_id}`): "
+            "no real part numbers or prices._",
+            "",
+        ]
 
     spec = state.questioner.spec
     if spec:
