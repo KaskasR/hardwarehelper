@@ -59,6 +59,7 @@ uv run ruff check && uv run ruff format .                      # lint + format
 uv run python -m pipeline "temperature display with an OLED"  # whole flow, one process
 uv run python -m concierge.agent                               # one agent (any team name)
 ./scripts/compile_fixtures.sh                                  # compile the demo sketches
+uv run python scripts/chat_client.py "an alarm" "skip"       # chat with a running Concierge from the terminal
 ```
 
 `CONCIERGE_MODE` in `.env`: `agents` (setup default) sends each stage to the team agents;

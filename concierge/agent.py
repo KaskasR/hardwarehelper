@@ -75,6 +75,8 @@ def build_agent() -> Agent:
     agent = Agent(
         **settings.agent_kwargs(),
         description="Describe a device; get parts, wiring and Arduino Uno firmware.",
+        # A design takes tens of seconds; without this, a second user waits for the first.
+        handle_messages_concurrently=True,
     )
     chat_proto = Protocol(spec=chat_protocol_spec)
 
