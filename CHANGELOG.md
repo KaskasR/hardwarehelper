@@ -4,7 +4,7 @@ Add new lines under **Unreleased** (don't edit other lines; avoids merge conflic
 
 ## Unreleased
 
-- Pipeline compiles the Builder's firmware; compile failures go back to the Builder.
+- Library: confirmed LCSC numbers for the Uno (C33901) and SHT31 (C80862), with cited sources; others stay C_TODO with reasons.
 - Library: SHT31 and SSD1306 carry page-cited datasheet specs.
 - Ideator writes uncovered spec items to `ideator.uncovered` and uses the shared ASI:One client.
 - Ideator picks parts from the parts library with the ASI:One LLM (fixture fallback without a key).

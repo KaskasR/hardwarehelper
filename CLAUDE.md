@@ -71,7 +71,8 @@ uv run python -m concierge.agent                                # one agent (any
 ## Rules
 
 1. **Start every session:** `git pull --rebase origin main`, read this file, read the
-   last 5 entries of `docs/handoff.md` (newest are at the top).
+   5 newest handoff notes: `ls docs/handoff/*.md | grep -v README | sort | tail -5`
+   (older notes: the archive `docs/handoff.md`, newest at its top).
 2. **Plan first** and wait for confirmation before editing.
 3. **Only edit your owner's folders.** If something outside them needs changing, stop
    and say so (name the file and the change) instead of editing it.
@@ -79,9 +80,10 @@ uv run python -m concierge.agent                                # one agent (any
    Bump `SCHEMA_VERSION` on breaking schema changes.
 5. **One branch per task**, named `<name>/<short-task>` (e.g. `kasra/questioner-llm`);
    small PRs; squash merge; no branch lives longer than a day.
-6. **Before a PR:** `uv run ruff check`, `uv run pytest`, and add a `docs/handoff.md`
-   entry (what changed, what's broken, what's next). Run `uv run ruff format .` too;
-   CI checks formatting.
+6. **Before a PR:** `uv run ruff check`, `uv run pytest`, and add a handoff note as a
+   **new file** `docs/handoff/YYYY-MM-DD-HHMM-<branch-with-dashes>.md` (what changed,
+   what's broken, what's next; template in `docs/handoff/README.md`). Never edit another
+   PR's note. Run `uv run ruff format .` too; CI checks formatting.
 7. **Never commit `.env`, seeds or API keys.** Prod seeds live only on the server: two
    processes with the same seed share one agent address and steal each other's messages.
 8. **`core.py` stays pure:** no network, no uagents. Network calls and subprocesses
@@ -93,4 +95,5 @@ Also:
   Library specs need a datasheet page citation or stay `TODO`.
 - New Arduino libraries: pin `Name@version` in `fixtures/arduino-libs.txt` (CI and the
   Dockerfile both install from it).
-- Keep `CHANGELOG.md` edits to new lines under `## Unreleased` to avoid conflicts.
+- Don't edit `CHANGELOG.md` or `docs/handoff.md` in PRs (both are shared hot spots that
+  conflict). The changelog is written once per release from `git log` and the notes.

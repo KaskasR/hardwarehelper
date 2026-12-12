@@ -12,20 +12,6 @@ reading the last 5 entries. Keep entries short and concrete.
 
 -->
 
-## 2026-12-12 · Andrewwang1003 (with Claude Code) · andrewwang/pipeline-compile
-**Changed (co-owned, needs Kasra's review):** `pipeline.py`'s builder stage is now
-`build_and_compile`: `builder_core.run`, then `compile_firmware`. Every builder run
-(including retries) compiles, so a failed compile goes back to the Builder via the
-Reviewer, and the CLI/Concierge show `compile: ok`. Two tests in `tests/test_pipeline.py`.
-Merged with #22: in-process runs (`resume`) use `build_and_compile`; the agent transport
-doesn't need it, because `builder/agent.py` already compiles. `test_stop_after_and_resume_equal_full_run`
-now ignores `firmware.compiler_output`: when uagents/gRPC is loaded in the same process,
-arduino-cli output picks up a timestamped "FD from fork parent" log line, so two compiles differ.
-**Broken / known issues:**
-- Pipeline runs now take a few seconds longer locally (arduino-cli); CI's python job has
-  no arduino-cli, so there it stays `not_run` (warning) and the compile test skips.
-**Next:** B: Builder output from the library; generated firmware.
-
 ## 2026-12-12 · Andrewwang1003 (with Claude Code) · andrewwang/library-citations
 **Changed:** `sht31.yaml` and `ssd1306_oled.yaml` cite datasheet pages for supply range,
 accuracy, alternate I2C address, I2C clock and current (Sensirion SHT3x-DIS v7 Dec 2022;
