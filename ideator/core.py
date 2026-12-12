@@ -119,7 +119,10 @@ Hard constraints:
   "uncovered" and choose no part for it. Never use a module for a job it cannot do
   (e.g. a display as a buzzer). An empty part_choices list is fine if nothing fits.
 - suitable: true only if the module really does this role; set false otherwise (that
-  choice is then dropped and the role reported as not covered).
+  choice is then dropped and the role reported as not covered). Match the KIND of job:
+  a buzzer only makes sound (it is not a light or a display), an LED only makes light,
+  a sensor only senses. If you are unsure a module can do the job, set suitable false.
+  Reporting a role as not covered is always better than a part that can't do it.
 - i2c_address: one of the module's listed I2C addresses ("" means the first one listed;
   always "" if it lists none). No two chosen modules may share an I2C address.
 - reason: one sentence on why this module fits this spec (interface, wiring, library).

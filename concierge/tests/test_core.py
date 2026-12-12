@@ -40,14 +40,20 @@ def test_clean_prompt(raw, expected):
     assert core.clean_prompt(raw) == expected
 
 
-def test_banner_reflects_live_spec():
+def test_banner_only_for_fixture_data():
+    from questioner import core as questioner_core
     from shared.schemas import Spec, apply_result
 
     state = core.new_project("temperature display", project_id="p")
-    assert "Demo data for everything" in core.render_package(state)
-    spec = Spec(summary="s", power="USB", source="LLM")
-    state = apply_result(state, "questioner", {"spec": spec})
-    assert "Demo data for parts, wiring and firmware" in core.render_package(state)
+    assert "Demo data" not in core.render_package(state)  # nothing designed yet
+
+    fixture = apply_result(state, "questioner", questioner_core.run(state, []))
+    assert core.demo_sections(fixture) == ["spec"]
+    assert "Demo data (canned, not designed for you): spec." in core.render_package(fixture)
+
+    live = apply_result(state, "questioner", {"spec": Spec(summary="s", power="USB", source="LLM")})
+    assert core.demo_sections(live) == []
+    assert "Demo data" not in core.render_package(live)
 
 
 @pytest.mark.parametrize("text", ["skip", "Skip.", "just build it!", "You decide", "idk"])
