@@ -347,3 +347,23 @@ def test_sketch_matches_wiring_warns_on_moved_pin():
     ]
     issues = checks.sketch_matches_wiring(_buzzer_state(rows, "const uint8_t BUZZER_PIN = 8;"))
     assert [(i.ref, i.severity) for i in issues] == [("D8", "warning")]
+
+
+def _with_logic_voltage(monkeypatch, value: str) -> None:
+    modules = dict(checks._modules())
+    modules["active_buzzer"] = modules["active_buzzer"].model_copy(update={"logic_voltage": value})
+    monkeypatch.setattr(checks, "_modules", lambda: modules)
+
+
+def test_logic_voltage_cited_but_unverified_still_warns(monkeypatch):
+    _with_logic_voltage(
+        monkeypatch,
+        "chip VDD 2.15-5.5V (datasheet p.6, Table 4); breakout level shifting UNVERIFIED",
+    )
+    issues = checks.logic_voltage_unverified(_buzzer_state(BUZZER_ROWS))
+    assert len(issues) == 1 and "active_buzzer" in issues[0].message
+
+
+def test_logic_voltage_cited_and_verified_no_warning(monkeypatch):
+    _with_logic_voltage(monkeypatch, "SYNTHETIC test value, not real data")
+    assert checks.logic_voltage_unverified(_buzzer_state(BUZZER_ROWS)) == []
