@@ -45,6 +45,41 @@ key_specs:                           # every value cites a datasheet page
   - {name: supply_voltage_range, value: TODO, unit: V, page: null}
 ```
 
+## Firmware snippet (optional `firmware:` block)
+
+`builder/firmware.py` stitches these fragments into one Arduino Uno sketch. A module
+without the block still builds: the sketch gets a `// TODO: no firmware snippet` line.
+API calls in a snippet should match the pinned library's headers (cite file + lines in a
+comment on the `firmware:` line).
+
+```yaml
+firmware:
+  includes: [Wire.h, Adafruit_SHT31.h]  # deduped across modules, in BOM order
+  globals: |                            # object declarations; prefix with {OBJ}_ so two
+    Adafruit_SHT31 {OBJ}_sht31;         #   instances of a module get distinct names
+  setup: |                              # runs in setup() after Serial.begin(9600)
+    {OBJ}_sht31.begin({I2C_ADDRESS});
+  readings:                             # sensors: one float per reading each loop
+    - {name: temperature, label: Temp, expr: "{OBJ}_sht31.readTemperature()", unit: C, decimals: 1}
+  show_begin: ""                        # displays: once per loop, before the readings
+  show: ""                              # displays: once per reading ({LABEL} {VALUE} {UNIT} {DECIMALS})
+  show_end: ""                          # displays: once per loop, after the readings
+  alarm_on: ""                          # actuators: when the alarm condition is true
+  alarm_off: ""                         # actuators: when it is false
+```
+
+Placeholders: `{REF}` (BOM ref, `U2`), `{OBJ}` (`u2`, for C++ names), `{I2C_ADDRESS}`
+(the part choice's address, else the first cited one), `{PIN_<NAME>}` (the generated
+constant for module pin `<NAME>`, upper-cased with non-alphanumerics as `_`, so `I/O` is
+`{PIN_I_O}` -> `BZ1_I_O_PIN`). Pin constants come from the wiring table and are declared
+as `const uint8_t <REF>_<PIN>_PIN = 2;` (or `A0`); the Reviewer's `sketch_matches_wiring`
+only recognizes names containing `PIN`. An unresolved placeholder is an error.
+
+The alarm: if the design has an actuator, it fires while the first reading is above
+`THRESHOLD`, a placeholder declared with a `TODO: calibrate` comment (not a real value).
+Keep labels and units ASCII (the default display font has no degree sign) and strings
+in `F()`; an SSD1306 128x64 frame buffer already takes 1 KB of the Uno's 2 KB SRAM.
+
 ## Board
 
 `library/boards/arduino_uno.yaml` holds the Uno's pin facts (digital, analog, PWM, I2C,

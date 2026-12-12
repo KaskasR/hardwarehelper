@@ -25,3 +25,11 @@ datasheet:
 key_specs:
   - {name: rated_voltage, value: TODO, unit: V, page: null}
   - {name: rated_current, value: TODO, unit: mA, page: null}
+firmware:  # plain digitalWrite(); assumes active-high, see gotchas (unverified)
+  setup: |
+    pinMode({PIN_I_O}, OUTPUT);
+    digitalWrite({PIN_I_O}, LOW);
+  alarm_on: |
+    digitalWrite({PIN_I_O}, HIGH);
+  alarm_off: |
+    digitalWrite({PIN_I_O}, LOW);

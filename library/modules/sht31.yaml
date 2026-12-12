@@ -32,3 +32,14 @@ key_specs:
   - {name: temperature_accuracy, value: "±0.2 typ (0 to 90 degC); max per Figure 9", unit: degC, page: 2}  # Table 2, SHT31 row
   - {name: humidity_accuracy, value: "±2 typ; max per Figure 3", unit: "%RH", page: 2}  # Table 1, SHT31 row
   - {name: alternate_i2c_address, value: "0x45 (ADDR pin logic high)", unit: null, page: 9}  # Table 8
+firmware:  # API: Adafruit SHT31 Library 2.2.2 Adafruit_SHT31.h lines 57-59 (begin, readTemperature, readHumidity); readings are NAN on failure
+  includes: [Wire.h, Adafruit_SHT31.h]
+  globals: |
+    Adafruit_SHT31 {OBJ}_sht31;
+  setup: |
+    if (!{OBJ}_sht31.begin({I2C_ADDRESS})) {
+      Serial.println(F("{REF}: SHT31 not found"));
+    }
+  readings:
+    - {name: temperature, label: Temp, expr: "{OBJ}_sht31.readTemperature()", unit: C, decimals: 1}
+    - {name: humidity, label: Humidity, expr: "{OBJ}_sht31.readHumidity()", unit: "%RH", decimals: 0}

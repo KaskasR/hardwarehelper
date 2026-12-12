@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import pytest
@@ -55,3 +56,42 @@ def test_board_loads_and_pins_are_consistent():
     assert set(pins.pwm) <= set(pins.digital)
     assert set(pins.serial) <= set(pins.digital)
     assert {pins.i2c_sda, pins.i2c_scl} <= set(pins.analog)
+
+
+_PLACEHOLDER = re.compile(r"\{([A-Z][A-Z0-9_]*)\}")
+_SHOW_ONLY = {"LABEL", "VALUE", "UNIT", "DECIMALS"}
+
+
+@pytest.mark.parametrize("path", PATHS, ids=lambda p: p.stem)
+def test_firmware_snippet_placeholders_resolvable(path):
+    """Every placeholder in a snippet names something the Builder can fill for this module."""
+    m = load_module(path)
+    if m.firmware is None:
+        pytest.skip("no firmware snippet (Builder emits a TODO comment)")
+    fw = m.firmware
+    signal_pins = {
+        re.sub(r"[^A-Z0-9]", "_", p.pin.upper())
+        for p in m.pinout
+        if p.function in {"digital", "analog", "pwm"}
+    }
+    known = {"REF", "OBJ"} | {f"PIN_{p}" for p in signal_pins}
+    if m.i2c_addresses:
+        known.add("I2C_ADDRESS")
+    fields = {
+        "globals": fw.globals,
+        "setup": fw.setup,
+        "alarm_on": fw.alarm_on,
+        "alarm_off": fw.alarm_off,
+        "show_begin": fw.show_begin,
+        "show_end": fw.show_end,
+        "show": fw.show,
+        **{f"readings.{r.name}": r.expr for r in fw.readings},
+    }
+    for field, code in fields.items():
+        allowed = known | _SHOW_ONLY if field == "show" else known
+        unknown = set(_PLACEHOLDER.findall(code)) - allowed
+        assert not unknown, f"{field}: unknown placeholders {sorted(unknown)}"
+    if fw.show_begin or fw.show_end:
+        assert fw.show, "show_begin/show_end without show"
+    if m.category == "sensor":
+        assert fw.readings, "sensor snippets should produce at least one reading"

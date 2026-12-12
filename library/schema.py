@@ -61,6 +61,38 @@ class KeySpec(_M):
     page: int | None = Field(ge=1)
 
 
+class Reading(_M):
+    """One value a sensor produces each loop. `expr` is a C++ expression (float or int)."""
+
+    name: str = Field(pattern=r"^[a-z][a-z0-9_]*$")  # C++ identifier part, e.g. temperature
+    label: str  # shown on Serial and displays, ASCII (the default display font has no degree sign)
+    expr: str  # e.g. "{OBJ}_sht31.readTemperature()" or "analogRead({PIN_AOUT})"
+    unit: str  # ASCII, e.g. "C", "%RH", "raw"
+    decimals: int = Field(default=1, ge=0, le=4)
+
+
+class FirmwareSnippet(_M):
+    """Arduino code fragments the Builder stitches into one sketch (builder/firmware.py).
+
+    Placeholders (resolved per BOM line; anything left unresolved is an error):
+      {REF} BOM ref (U2), {OBJ} lower-case ref for C++ names (u2),
+      {PIN_<NAME>} the generated pin constant for module pin <NAME> (upper-cased,
+      non-alphanumerics -> _, so I/O -> {PIN_I_O}), {I2C_ADDRESS} the part choice's
+      address (else the module's first cited address).
+    show_* only (displays): {LABEL}, {VALUE}, {UNIT}, {DECIMALS} for one reading.
+    """
+
+    includes: list[str] = Field(default_factory=list)  # header names, e.g. "Wire.h"
+    globals: str = ""  # object declarations; prefix names with {OBJ}_ so instances differ
+    setup: str = ""  # runs in setup() after Serial.begin
+    readings: list[Reading] = Field(default_factory=list)  # sensors
+    show_begin: str = ""  # displays: once per loop before the readings
+    show: str = ""  # displays: once per reading
+    show_end: str = ""  # displays: once per loop after the readings
+    alarm_on: str = ""  # actuators: run when the alarm condition is true
+    alarm_off: str = ""  # actuators: run when it is false
+
+
 class Module(_M):
     id: str
     name: str
@@ -78,6 +110,7 @@ class Module(_M):
     gotchas: list[Gotcha] = Field(default_factory=list)
     datasheet: Datasheet
     key_specs: list[KeySpec] = Field(default_factory=list)
+    firmware: FirmwareSnippet | None = None  # None: the Builder emits a TODO comment instead
 
 
 class BoardPins(_M):
