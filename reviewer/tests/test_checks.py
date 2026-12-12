@@ -160,3 +160,210 @@ def test_firmware_needs_setup_and_loop():
 def test_firmware_compile_failed():
     issues = checks.firmware_valid(_with_firmware("void setup(){}\nvoid loop(){}", "failed"))
     assert any("failed to compile" in m for m in _messages(issues))
+
+
+# ---- helpers for library-aware checks
+
+
+def _bom_line(ref: str, role: str) -> BomLine:
+    return BomLine(
+        ref=ref,
+        role=role,
+        qty=1,
+        prototype=PrototypePart(breakout_name="b"),
+        pcb=PcbPart(chip="c"),
+        source="FIXTURE",
+    )
+
+
+def _wire(ref: str, part_pin: str, board_pin: str, signal: str) -> WiringRow:
+    return WiringRow(
+        net=board_pin,
+        board_pin=board_pin,
+        part_ref=ref,
+        part_pin=part_pin,
+        signal=signal,
+        source="FIXTURE",
+    )
+
+
+def _choice(role: str, module_id: str) -> PartChoice:
+    return PartChoice(role=role, module_id=module_id, name=module_id, reason="why", source="LLM")
+
+
+def _buzzer_state(rows: list[WiringRow], sketch: str = "", libraries=()) -> ProjectState:
+    s = ProjectState(project_id="p", prompt="x")
+    s = apply_result(s, "ideator", {"part_choices": [_choice("alarm", "active_buzzer")]})
+    fw = Firmware(sketch_name="s", sketch=sketch, libraries=list(libraries), source="LLM")
+    bom = [_bom_line("U1", "microcontroller board"), _bom_line("BZ1", "alarm")]
+    return apply_result(s, "builder", {"bom": bom, "wiring": rows, "firmware": fw})
+
+
+BUZZER_ROWS = [
+    _wire("BZ1", "VCC", "5V", "power"),
+    _wire("BZ1", "GND", "GND", "ground"),
+    _wire("BZ1", "I/O", "D8", "digital"),
+]
+
+
+# ---- parts_in_library
+
+
+def test_parts_in_library_ok():
+    s = apply_result(
+        ProjectState(project_id="p", prompt="x"),
+        "ideator",
+        {"part_choices": [_choice("display", "ssd1306_oled")]},
+    )
+    assert checks.parts_in_library(s) == []
+
+
+def test_parts_in_library_unknown_module():
+    s = apply_result(
+        ProjectState(project_id="p", prompt="x"),
+        "ideator",
+        {"part_choices": [_choice("display", "made_up_lcd")]},
+    )
+    issues = checks.parts_in_library(s)
+    assert len(issues) == 1
+    assert issues[0].team == "ideator" and issues[0].severity == "error"
+    assert issues[0].ref == "made_up_lcd"
+
+
+# ---- parts_powered
+
+
+def test_parts_powered_ok_and_board_skipped():
+    assert checks.parts_powered(_buzzer_state(BUZZER_ROWS)) == []
+
+
+def test_parts_powered_missing_ground():
+    rows = [r for r in BUZZER_ROWS if r.signal != "ground"]
+    issues = checks.parts_powered(_buzzer_state(rows))
+    assert [(i.ref, i.team) for i in issues] == [("BZ1", "builder")]
+    assert "ground" in issues[0].message and "power" not in issues[0].message
+
+
+# ---- pins_capable
+
+
+def test_pins_capable_ok_with_aliases():
+    rows = [
+        _row("SDA", "SDA", signal="i2c_sda"),
+        _row("A5", "SCL", signal="i2c_scl"),
+        _row("A0", "M", signal="analog"),
+        _row("D9", "LED", signal="pwm"),
+        _row("D2", "BTN", signal="digital"),
+    ]
+    assert checks.pins_capable(_with_wiring(rows)) == []
+
+
+def test_pins_capable_wrong_pins():
+    rows = [
+        _row("D2", "SDA", signal="i2c_sda"),
+        _row("SDA", "SCL", signal="i2c_scl"),
+        _row("D7", "M", signal="analog"),
+        _row("D8", "LED", signal="pwm"),
+    ]
+    issues = checks.pins_capable(_with_wiring(rows))
+    assert sorted(i.ref for i in issues) == ["D2", "D7", "D8", "SDA"]
+    assert all(i.severity == "error" and i.team == "builder" for i in issues)
+
+
+# ---- module_pins_wired
+
+
+def test_module_pins_wired_ok():
+    assert checks.module_pins_wired(_buzzer_state(BUZZER_ROWS)) == []
+
+
+def test_module_pins_wired_missing_signal_pin():
+    rows = [r for r in BUZZER_ROWS if r.part_pin != "I/O"]
+    issues = checks.module_pins_wired(_buzzer_state(rows))
+    assert len(issues) == 1 and issues[0].ref == "BZ1" and "I/O" in issues[0].message
+
+
+def test_module_pins_wired_skips_unmapped_lines():
+    s = _buzzer_state([])
+    s = apply_result(s, "ideator", {"part_choices": [_choice("something else", "active_buzzer")]})
+    assert checks.module_pins_wired(s) == []
+
+
+# ---- libraries_pinned
+
+
+def test_libraries_pinned_ok():
+    s = _buzzer_state(BUZZER_ROWS, libraries=["Adafruit SSD1306@2.5.18"])
+    assert checks.libraries_pinned(s) == []
+
+
+def test_libraries_pinned_unpinned_version():
+    s = _buzzer_state(BUZZER_ROWS, libraries=["Adafruit SSD1306@9.9.9", "Servo"])
+    issues = checks.libraries_pinned(s)
+    assert sorted(i.ref for i in issues) == ["Adafruit SSD1306@9.9.9", "Servo"]
+
+
+# ---- logic_voltage_unverified
+
+
+def test_logic_voltage_unverified_warns_once():
+    issues = checks.logic_voltage_unverified(_buzzer_state(BUZZER_ROWS))
+    assert len(issues) == 1 and issues[0].severity == "warning"
+    assert "active_buzzer" in issues[0].message
+
+
+def test_logic_voltage_unverified_no_parts():
+    assert checks.logic_voltage_unverified(ProjectState(project_id="p", prompt="x")) == []
+
+
+# ---- sketch_matches_wiring
+
+
+SKETCH = """
+const uint8_t BUZZER_PIN = 8;   // buzzer
+const int SENSOR_PIN = A0;
+#define LED_PIN 13
+const uint8_t SCREEN_WIDTH = 128;
+const uint8_t OLED_ADDRESS = 0x3C;
+"""
+
+
+def test_sketch_pins_parsed():
+    assert checks._sketch_pins(SKETCH) == [
+        ("BUZZER_PIN", "D8"),
+        ("SENSOR_PIN", "A0"),
+        ("LED_PIN", "D13"),
+    ]
+
+
+def test_sketch_matches_wiring_ok():
+    rows = [*BUZZER_ROWS, _wire("BZ1", "X", "A0", "analog"), _wire("BZ1", "Y", "D13", "digital")]
+    assert checks.sketch_matches_wiring(_buzzer_state(rows, SKETCH)) == []
+
+
+def test_sketch_matches_wiring_warns_on_moved_pin():
+    rows = [
+        r.model_copy(update={"board_pin": "D2"}) if r.part_pin == "I/O" else r for r in BUZZER_ROWS
+    ]
+    issues = checks.sketch_matches_wiring(_buzzer_state(rows, "const uint8_t BUZZER_PIN = 8;"))
+    assert [(i.ref, i.severity) for i in issues] == [("D8", "warning")]
+
+
+def _with_logic_voltage(monkeypatch, value: str) -> None:
+    modules = dict(checks._modules())
+    modules["active_buzzer"] = modules["active_buzzer"].model_copy(update={"logic_voltage": value})
+    monkeypatch.setattr(checks, "_modules", lambda: modules)
+
+
+def test_logic_voltage_cited_but_unverified_still_warns(monkeypatch):
+    _with_logic_voltage(
+        monkeypatch,
+        "chip VDD 2.15-5.5V (datasheet p.6, Table 4); breakout level shifting UNVERIFIED",
+    )
+    issues = checks.logic_voltage_unverified(_buzzer_state(BUZZER_ROWS))
+    assert len(issues) == 1 and "active_buzzer" in issues[0].message
+
+
+def test_logic_voltage_cited_and_verified_no_warning(monkeypatch):
+    _with_logic_voltage(monkeypatch, "SYNTHETIC test value, not real data")
+    assert checks.logic_voltage_unverified(_buzzer_state(BUZZER_ROWS)) == []
