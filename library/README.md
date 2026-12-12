@@ -50,6 +50,7 @@ logic_voltage: TODO                  # e.g. "3.3V only", "3.3-5V", or TODO
 pinout:                              # module header pins, in silkscreen order if known
   - {pin: VCC, function: power}      # function: power | ground | i2c_sda | i2c_scl | digital |
                                      #   analog | pwm | spi | uart | onewire (= WiringRow.signal)
+  - {pin: DIN, function: spi, role: mosi}  # role: spi and uart only; see below
 gotchas:                             # things that bite people; each with a source or "(unverified)"
   - text: "..."
     source: "..."
@@ -59,6 +60,32 @@ datasheet:
 key_specs:                           # every value cites a datasheet page
   - {name: supply_voltage_range, value: TODO, unit: V, page: null}
 ```
+
+## SPI, UART and OneWire pins
+
+These pins carry a `role` (schema-checked; no other function may have one):
+
+| function | role | required | meaning |
+|---|---|---|---|
+| `spi` | `mosi`, `miso`, `sck`, `cs` | yes | the module pin's SPI role |
+| `uart` | `rx`, `tx` | yes | the **module's own** RX or TX pin |
+| `onewire` | `data` | no | the 1-Wire data line |
+
+How the Builder (`builder/wiring.py`) wires them on the Uno (pins from the board file):
+
+- **SPI** `mosi`/`miso`/`sck` go to the hardware SPI pins D11/D12/D13 (`spi_mosi`,
+  `spi_miso`, `spi_sck`), shared by every SPI part (nets `MOSI`, `MISO`, `SCK`). Each
+  part's `cs` gets its own free digital pin (net `<REF>_<PIN>`). When any part uses SPI,
+  D10-D13 (D10 is the hardware SS, `spi_ss`) are taken out of the free digital and PWM
+  pools before anything else is assigned.
+- **UART** pins get two free digital pins, never D0/D1 (the USB serial line), for
+  SoftwareSerial: the module's `tx` goes to the pin the sketch reads (SoftwareSerial RX)
+  and its `rx` to the pin the sketch writes.
+- **OneWire** gets one free digital pin.
+- A pool that runs out leaves the pin unwired; the Reviewer's `module_pins_wired` flags it.
+
+Pin constants (`{PIN_<NAME>}`) exist for `cs`, `uart` and `onewire` pins, as for
+digital/analog/pwm. `mosi`/`miso`/`sck` get none: the SPI library drives them.
 
 ## Firmware snippet (optional `firmware:` block)
 

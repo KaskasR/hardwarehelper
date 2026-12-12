@@ -12,10 +12,10 @@ from builder.firmware import (
     substitute,
 )
 from builder.wiring import assign_wiring
-from library.schema import FirmwareSnippet, load_all, load_board
-from reviewer.checks import _pinned_libraries, _sketch_pins
+from library.schema import FirmwareSnippet, Module, load_all, load_board
+from reviewer.checks import _pinned_libraries, _sketch_pins, sketch_matches_wiring
 from shared.fixtures import FIXTURE_IDS, load_json
-from shared.schemas import PartChoice
+from shared.schemas import PartChoice, ProjectState, WiringRow, apply_result
 
 MODULES = load_all()
 BOARD = load_board()
@@ -123,3 +123,138 @@ def test_snippet_with_unknown_placeholder_raises():
     modules["active_buzzer"] = MODULES["active_buzzer"].model_copy(update={"firmware": bad})
     with pytest.raises(FirmwareError, match=r"BZ1 \(active_buzzer\).*PIN_MISSING"):
         _design(_fixture_choices("plant_alarm"), modules)
+
+
+# ---- spi / uart / onewire pin constants (synthetic modules, hand-built wiring rows that
+# follow builder/wiring.py's rules: SPI data pins on D11-D13, everything else on free pins)
+
+
+def _module(mid, interface, pins, firmware):
+    return Module.model_validate(
+        {
+            "id": mid,
+            "name": mid,
+            "category": "sensor",
+            "breakout": {"name": mid, "buy_link": "TODO"},
+            "chip": "TODO",
+            "lcsc": "C_TODO",
+            "jlcpcb_class": "TODO",
+            "arduino_library": None,
+            "interface": interface,
+            "logic_voltage": "TODO",
+            "pinout": [{"pin": p, "function": f, "role": r} for p, f, r in pins],
+            "datasheet": {"path": "TODO", "url": "TODO"},
+            "firmware": firmware,
+        }
+    )
+
+
+def _rows(ref, wires):
+    return [
+        WiringRow(net=net, board_pin=bp, part_ref=ref, part_pin=pin, signal=sig, source="LIBRARY")
+        for pin, bp, net, sig in wires
+    ]
+
+
+POWER = [("VCC", "5V", "5V", "power"), ("GND", "GND", "GND", "ground")]
+
+
+def _synthetic(module, wires):
+    """(wiring, firmware, state) for a design with just `module` (BOM ref U2)."""
+    modules = {module.id: module}
+    choices = [_choice(module.id)]
+    bom = build_bom(choices, modules, BOARD)
+    assert bom[1].ref == "U2"
+    wiring = _rows("U2", POWER + wires)
+    fw = generate_firmware(bom, wiring, choices, modules)
+    s = apply_result(ProjectState(project_id="p", prompt="x"), "ideator", {"part_choices": choices})
+    s = apply_result(s, "builder", {"bom": bom, "wiring": wiring, "firmware": fw})
+    return wiring, fw, s
+
+
+ONEWIRE = _module(
+    "ow_sensor",
+    "onewire",
+    [("VCC", "power", None), ("GND", "ground", None), ("DQ", "onewire", "data")],
+    {
+        "setup": "pinMode({PIN_DQ}, INPUT_PULLUP);",
+        "readings": [
+            {"name": "level", "label": "L", "expr": "digitalRead({PIN_DQ})", "unit": "raw"}
+        ],
+    },
+)
+
+
+def test_onewire_pin_gets_constant_matching_wiring():
+    wiring, fw, s = _synthetic(ONEWIRE, [("DQ", "D2", "U2_DQ", "onewire")])
+    assert "const uint8_t U2_DQ_PIN = 2;  // U2 DQ" in fw.sketch
+    assert "pinMode(U2_DQ_PIN, INPUT_PULLUP);" in fw.sketch
+    assert "digitalRead(U2_DQ_PIN)" in fw.sketch
+    assert _sketch_pins(fw.sketch) == [("U2_DQ_PIN", "D2")]
+    assert sketch_matches_wiring(s) == []
+
+
+SPI_PINS = [
+    ("VCC", "power", None),
+    ("GND", "ground", None),
+    ("MOSI", "spi", "mosi"),
+    ("MISO", "spi", "miso"),
+    ("SCK", "spi", "sck"),
+    ("CS", "spi", "cs"),
+]
+SPI_WIRES = [
+    ("MOSI", "D11", "MOSI", "spi"),
+    ("MISO", "D12", "MISO", "spi"),
+    ("SCK", "D13", "SCK", "spi"),
+    ("CS", "D2", "U2_CS", "spi"),
+]
+
+
+def test_spi_only_cs_gets_constant():
+    fw_block = {"setup": "pinMode({PIN_CS}, OUTPUT);\ndigitalWrite({PIN_CS}, HIGH);"}
+    _, fw, s = _synthetic(_module("spi_part", "spi", SPI_PINS, fw_block), SPI_WIRES)
+    assert _sketch_pins(fw.sketch) == [("U2_CS_PIN", "D2")]  # no MOSI/MISO/SCK constants
+    assert "pinMode(U2_CS_PIN, OUTPUT);" in fw.sketch
+    assert "digitalWrite(U2_CS_PIN, HIGH);" in fw.sketch
+    assert sketch_matches_wiring(s) == []
+
+
+def test_spi_data_pin_placeholder_is_unresolved():
+    bad = _module("spi_part", "spi", SPI_PINS, {"setup": "pinMode({PIN_MOSI}, OUTPUT);"})
+    with pytest.raises(FirmwareError, match=r"U2 \(spi_part\).*PIN_MOSI"):
+        _synthetic(bad, SPI_WIRES)
+
+
+def test_uart_pins_get_constants():
+    uart = _module(
+        "uart_part",
+        "uart",
+        [
+            ("VCC", "power", None),
+            ("GND", "ground", None),
+            ("TX", "uart", "tx"),
+            ("RX", "uart", "rx"),
+        ],
+        {
+            "includes": ["SoftwareSerial.h"],
+            "globals": "SoftwareSerial {OBJ}_serial({PIN_TX}, {PIN_RX});",
+        },
+    )
+    wires = [("TX", "D2", "U2_TX", "uart"), ("RX", "D3", "U2_RX", "uart")]
+    _, fw, s = _synthetic(uart, wires)
+    assert _sketch_pins(fw.sketch) == [("U2_TX_PIN", "D2"), ("U2_RX_PIN", "D3")]
+    assert "SoftwareSerial u2_serial(U2_TX_PIN, U2_RX_PIN);" in fw.sketch
+    assert sketch_matches_wiring(s) == []
+
+
+@pytest.mark.parametrize("fid", FIXTURE_IDS)
+def test_fixture_sketches_unaffected_by_new_signals(fid):
+    """The fixtures use no spi/uart/onewire pins, so their sketches are what they were
+    before those signals got constants (checked byte-for-byte when the change landed).
+    Pins: test_pin_constants_match_wiring; the rest is plain snippet stitching."""
+    _, wiring, fw = _design(_fixture_choices(fid))
+    assert not {w.signal for w in wiring} & {"spi", "uart", "onewire"}
+    assert all(
+        m.interface not in {"spi", "uart", "onewire"}
+        for m in (MODULES[c.module_id] for c in _fixture_choices(fid))
+    )

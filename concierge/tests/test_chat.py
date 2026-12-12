@@ -164,3 +164,40 @@ def test_card_skip_click(rec):
 def test_design_replies_have_no_card(rec):
     reply, _ = respond(None, "temperature display with an OLED", now=0)
     assert reply.card is None
+
+
+def test_vague_request_rejected_by_review_still_asks(monkeypatch):
+    """'something for my desk': spec has questions but no inputs/outputs -> ask, don't fail."""
+
+    def questioner(state, feedback):
+        spec = Spec(summary="unclear", power="USB 5V", open_questions=[QUESTION], source="LLM")
+        return {
+            "spec": spec,
+            "assumptions": [],
+            "choices": [QuestionChoices(question=QUESTION, options=OPTIONS)],
+        }
+
+    teams = (
+        ("questioner", questioner),
+        ("ideator", ideator_core.run),
+        ("builder", builder_core.run),
+    )
+    real_run = pipeline.run
+    monkeypatch.setattr(pipeline, "run", lambda *a, **k: real_run(*a, **{"teams": teams, **k}))
+    reply, conv = respond(None, "something for my desk", now=0)
+    assert conv is not None and QUESTION in reply.text and reply.card is not None
+
+
+def test_rejected_without_questions_is_still_an_error(monkeypatch):
+    def questioner(state, feedback):
+        return {"spec": Spec(summary="unclear", power="USB 5V", source="LLM"), "assumptions": []}
+
+    teams = (
+        ("questioner", questioner),
+        ("ideator", ideator_core.run),
+        ("builder", builder_core.run),
+    )
+    real_run = pipeline.run
+    monkeypatch.setattr(pipeline, "run", lambda *a, **k: real_run(*a, **{"teams": teams, **k}))
+    reply, conv = respond(None, "something for my desk", now=0)
+    assert conv is None and reply.text.startswith("Sorry, the design did not pass review")

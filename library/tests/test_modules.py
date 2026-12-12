@@ -2,8 +2,10 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
+from pydantic import ValidationError
 
-from library.schema import MODULES_DIR, TODO, load_all, load_board, load_module
+from library.schema import MODULES_DIR, TODO, Pin, load_all, load_board, load_module
 
 LIBS_FILE = Path(__file__).resolve().parents[2] / "fixtures" / "arduino-libs.txt"
 PINNED = {
@@ -56,6 +58,52 @@ def test_board_loads_and_pins_are_consistent():
     assert set(pins.pwm) <= set(pins.digital)
     assert set(pins.serial) <= set(pins.digital)
     assert {pins.i2c_sda, pins.i2c_scl} <= set(pins.analog)
+    spi = [pins.spi_ss, pins.spi_mosi, pins.spi_miso, pins.spi_sck]
+    assert spi == ["D10", "D11", "D12", "D13"]  # pins_arduino.h lines 38-41
+    assert set(spi) <= set(pins.digital) and not set(spi) & set(pins.serial)
+    assert any("PIN_SPI_SS" in s.source for s in board.sources)
+
+
+@pytest.mark.parametrize(
+    "function,role",
+    [
+        ("spi", "mosi"),
+        ("spi", "miso"),
+        ("spi", "sck"),
+        ("spi", "cs"),
+        ("uart", "rx"),
+        ("uart", "tx"),
+        ("onewire", "data"),
+        ("onewire", None),
+        ("digital", None),
+        ("power", None),
+    ],
+)
+def test_pin_role_ok(function, role):
+    assert Pin(pin="X", function=function, role=role).role == role
+
+
+@pytest.mark.parametrize(
+    "function,role",
+    [
+        ("spi", None),
+        ("uart", None),
+        ("spi", "rx"),
+        ("uart", "mosi"),
+        ("onewire", "cs"),
+        ("digital", "data"),
+        ("i2c_sda", "data"),
+        ("power", "cs"),
+    ],
+)
+def test_pin_role_rejected(function, role):
+    with pytest.raises(ValidationError):
+        Pin(pin="X", function=function, role=role)
+
+
+def test_pin_role_from_yaml_form():
+    p = Pin.model_validate(yaml.safe_load("{pin: DIN, function: spi, role: mosi}"))
+    assert (p.pin, p.function, p.role) == ("DIN", "spi", "mosi")
 
 
 _PLACEHOLDER = re.compile(r"\{([A-Z][A-Z0-9_]*)\}")
@@ -72,7 +120,8 @@ def test_firmware_snippet_placeholders_resolvable(path):
     signal_pins = {
         re.sub(r"[^A-Z0-9]", "_", p.pin.upper())
         for p in m.pinout
-        if p.function in {"digital", "analog", "pwm"}
+        if p.function in {"digital", "analog", "pwm", "onewire", "uart"}
+        or (p.function == "spi" and p.role == "cs")
     }
     known = {"REF", "OBJ"} | {f"PIN_{p}" for p in signal_pins}
     if m.i2c_addresses:

@@ -1,0 +1,39 @@
+id: led
+name: Digital LED module with on-board driver (DFRobot DFR0021-W, white)
+category: actuator
+ref_prefix: D
+breakout:
+  name: "DFRobot DFR0021-W Gravity: Digital White LED Light Module"  # SKU and colour from https://wiki.dfrobot.com/DFR0021-W and https://www.dfrobot.com/product-133.html (also sold as -R/-G/-B)
+  buy_link: "https://www.dfrobot.com/product-133.html"
+chip: TODO  # schematic V1.0 shows LED D1 driven by transistor Q1 with R1 470R; no part numbers given for D1 or Q1
+lcsc: C_TODO  # C_TODO: DFRobot DFR0021 schematic V1.0 names no MPN for the LED (D1) or transistor (Q1); checked 2026-12-12, no bare-part listing searched
+jlcpcb_class: TODO
+arduino_library: null  # driven with digitalWrite(), no library
+interface: digital
+i2c_addresses: []
+logic_voltage: "VCC 3.3-5.0V (DFRobot DFR0021-W wiki, Specification and Pinout tables, https://wiki.dfrobot.com/DFR0021-W)"
+pinout:  # wiki Pinout table: 1 VCC "Power VCC (3.3~5.0V)", 2 GND "Power GND", 3 D "Digital Signal Input" (https://wiki.dfrobot.com/DFR0021-W)
+  - {pin: VCC, function: power}
+  - {pin: GND, function: ground}
+  - {pin: D, function: digital}
+gotchas:
+  - text: "No external resistor needed: the board drives the LED through transistor Q1 with series resistor R1 = 470R (R2 4.7K, R5 10K, C1 100nF also on board)."
+    source: "DFRobot DFR0021 schematic V1.0 (title block DFR0021-Y, the yellow variant), https://dfimg.dfrobot.com/wiki/17037/DFR0021_digital-led-light-module_schematics_V1.0.pdf, linked from the DFR0021-W wiki Downloadable Resources"
+  - text: "Old V1 boards lit when the signal pin was LOW; V2 and later light when it is HIGH. The firmware assumes the current active-high board."
+    source: "DFRobot wiki mirror, https://github.com/jimaobian/DFRobotWiki/wiki/Digital_White_LED_Light_Module_%28SKU__DFR0021%29"
+  - text: "The store page lists the pin order as (1) control (2) power (3) ground, while the wiki Pinout table lists 1 VCC, 2 GND, 3 D; check the silkscreen before wiring."
+    source: "https://www.dfrobot.com/product-133.html (Specification) vs https://wiki.dfrobot.com/DFR0021-W (Pinout)"
+datasheet:  # no datasheet PDF; the wiki holds the spec table and links the schematic
+  path: TODO
+  url: "https://wiki.dfrobot.com/DFR0021-W"
+key_specs:  # wiki has no page numbers; supply range is in logic_voltage with its source
+  - {name: supply_voltage_range, value: TODO, unit: V, page: null}
+  - {name: supply_current, value: TODO, unit: mA, page: null}
+firmware:  # digitalWrite HIGH = on, per DFRobot sample "digitalWrite(led, HIGH); //Turn on led", https://wiki.dfrobot.com/dfr0021-w/docs/17081
+  setup: |
+    pinMode({PIN_D}, OUTPUT);
+    digitalWrite({PIN_D}, LOW);
+  alarm_on: |
+    digitalWrite({PIN_D}, HIGH);
+  alarm_off: |
+    digitalWrite({PIN_D}, LOW);

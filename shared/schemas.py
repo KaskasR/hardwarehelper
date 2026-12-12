@@ -18,7 +18,9 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = "0.1.2"  # 0.1.1: QuestionerSection.choices; 0.1.2: IdeatorSection.uncovered
+SCHEMA_VERSION = "0.1.3"
+# 0.1.1: QuestionerSection.choices; 0.1.2: IdeatorSection.uncovered;
+# 0.1.3: Spec.threshold (Threshold), Firmware.notes
 
 # Where a piece of data came from. FIXTURE = canned demo data (never real),
 # LIBRARY = read from library/modules/*.yaml, LIVE = looked up online, LLM = model output.
@@ -53,6 +55,29 @@ class QuestionChoices(_Model):
     options: list[str] = Field(min_length=2, max_length=4)
 
 
+class Threshold(_Model):
+    """The level at which a sensor reading turns the alarm/actuator on, given by the user.
+
+    Never invented: if the user gave no level, Spec.threshold stays None and the Builder
+    generates a calibration step instead of a number.
+    """
+
+    value: float
+    unit: str = Field(
+        min_length=1,
+        description="Unit of `value`, as the sketch measures the reading, e.g. 'C', '%RH', "
+        "'raw' (10-bit analogRead). The Builder only uses it if it matches the reading's unit.",
+    )
+    direction: Literal["above", "below"] = Field(
+        description="Alarm while the reading is above / below `value`."
+    )
+    reading: str | None = Field(
+        default=None,
+        description="Which sensor reading it applies to, e.g. 'moisture' or 'temperature'; "
+        "None = the design's first sensor reading.",
+    )
+
+
 class Spec(_Model):
     summary: str = Field(min_length=1)
     board: Literal["arduino:avr:uno"] = UNO_FQBN
@@ -61,6 +86,9 @@ class Spec(_Model):
     outputs: list[str] = Field(default_factory=list)
     requirements: list[str] = Field(default_factory=list)
     open_questions: list[str] = Field(default_factory=list)
+    threshold: Threshold | None = Field(
+        default=None, description="Alarm trigger level from the user; None = not given."
+    )
     source: Source
 
 
@@ -151,6 +179,10 @@ class Firmware(_Model):
     compile_status: Literal["not_run", "ok", "failed"] = "not_run"
     compiler_output: str = ""
     gist_url: str | None = None
+    notes: list[str] = Field(
+        default_factory=list,
+        description="Plain-language notes for the user, e.g. a calibration step to do first.",
+    )
     source: Source
 
 

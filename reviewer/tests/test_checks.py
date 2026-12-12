@@ -2,6 +2,7 @@ import pytest
 
 from builder import core as builder_core
 from ideator import core as ideator_core
+from library.schema import Module
 from questioner import core as questioner_core
 from reviewer import checks
 from reviewer import core as reviewer_core
@@ -289,6 +290,132 @@ def test_module_pins_wired_skips_unmapped_lines():
     assert checks.module_pins_wired(s) == []
 
 
+# ---- SPI / UART / OneWire (synthetic module: SYNTHETIC test data, not a real part)
+
+
+SYNTH = Module.model_validate(
+    {
+        "id": "synthetic_bus_part",
+        "name": "Synthetic bus part",
+        "category": "sensor",
+        "breakout": {"name": "SYNTHETIC", "buy_link": "TODO"},
+        "chip": "SYNTHETIC",
+        "lcsc": "C_TODO",
+        "jlcpcb_class": "TODO",
+        "arduino_library": None,
+        "interface": "spi",
+        "logic_voltage": "TODO",
+        "pinout": [
+            {"pin": "VCC", "function": "power"},
+            {"pin": "GND", "function": "ground"},
+            {"pin": "DIN", "function": "spi", "role": "mosi"},
+            {"pin": "DOUT", "function": "spi", "role": "miso"},
+            {"pin": "CLK", "function": "spi", "role": "sck"},
+            {"pin": "CS", "function": "spi", "role": "cs"},
+            {"pin": "RXD", "function": "uart", "role": "rx"},
+            {"pin": "TXD", "function": "uart", "role": "tx"},
+            {"pin": "DQ", "function": "onewire", "role": "data"},
+        ],
+        "datasheet": {"path": "TODO", "url": "TODO"},
+    }
+)
+
+SYNTH_ROWS = [
+    _wire("U2", "VCC", "5V", "power"),
+    _wire("U2", "GND", "GND", "ground"),
+    _wire("U2", "DIN", "D11", "spi"),
+    _wire("U2", "DOUT", "D12", "spi"),
+    _wire("U2", "CLK", "D13", "spi"),
+    _wire("U2", "CS", "D7", "spi"),
+    _wire("U2", "RXD", "D2", "uart"),
+    _wire("U2", "TXD", "D3", "uart"),
+    _wire("U2", "DQ", "D4", "onewire"),
+]
+
+
+@pytest.fixture
+def synth(monkeypatch):
+    modules = {**checks._modules(), SYNTH.id: SYNTH}
+    monkeypatch.setattr(checks, "_modules", lambda: modules)
+
+
+def _synth_state(rows: list[WiringRow]) -> ProjectState:
+    s = ProjectState(project_id="p", prompt="x")
+    s = apply_result(s, "ideator", {"part_choices": [_choice("bus", SYNTH.id)]})
+    bom = [_bom_line("U1", "microcontroller board"), _bom_line("U2", "bus")]
+    return apply_result(s, "builder", {"bom": bom, "wiring": rows})
+
+
+def _moved(part_pin: str, board_pin: str) -> list[WiringRow]:
+    return [
+        r.model_copy(update={"board_pin": board_pin}) if r.part_pin == part_pin else r
+        for r in SYNTH_ROWS
+    ]
+
+
+def test_module_pins_wired_bus_pins_ok(synth):
+    assert checks.module_pins_wired(_synth_state(SYNTH_ROWS)) == []
+
+
+@pytest.mark.parametrize("missing", ["CS", "DIN", "TXD", "DQ"])
+def test_module_pins_wired_flags_missing_bus_pin(synth, missing):
+    rows = [r for r in SYNTH_ROWS if r.part_pin != missing]
+    issues = checks.module_pins_wired(_synth_state(rows))
+    assert len(issues) == 1 and issues[0].ref == "U2" and f"pin {missing} " in issues[0].message
+
+
+def test_pins_capable_bus_ok(synth):
+    assert checks.pins_capable(_synth_state(SYNTH_ROWS)) == []
+
+
+@pytest.mark.parametrize(
+    ("part_pin", "board_pin"),
+    [("DIN", "D7"), ("CLK", "D11"), ("CS", "D0"), ("RXD", "D1"), ("DQ", "A0")],
+)
+def test_pins_capable_bus_wrong_pin(synth, part_pin, board_pin):
+    rows = [r for r in _moved(part_pin, board_pin) if r.part_pin in (part_pin, "VCC")]
+    issues = checks.pins_capable(_synth_state(rows))
+    assert [(i.ref, i.severity, i.team) for i in issues] == [(board_pin, "error", "builder")]
+    assert f"U2.{part_pin} is a " in issues[0].message
+
+
+def test_pins_capable_spi_role_from_net_when_module_unknown():
+    rows = [
+        _row("D11", "MOSI", signal="spi"),
+        _row("D12", "MISO", signal="spi"),
+        _row("D13", "SCK", signal="spi"),
+        _row("D8", "U2_CS", signal="spi"),
+    ]
+    assert checks.pins_capable(_with_wiring(rows)) == []
+    bad = [_row("D7", "MOSI", signal="spi"), _row("D1", "U2_CS", signal="spi")]
+    issues = checks.pins_capable(_with_wiring(bad))
+    assert sorted(i.ref for i in issues) == ["D1", "D7"]
+    assert any("spi mosi" in i.message for i in issues)
+    assert any("spi cs" in i.message for i in issues)
+
+
+def test_shared_spi_bus_ok():
+    rows = [
+        _row("D11", "MOSI", "U2", "spi"),
+        _row("D11", "MOSI", "U3", "spi"),
+        _row("D13", "SCK", "U2", "spi"),
+        _row("D13", "SCK", "U3", "spi"),
+        _row("D7", "U2_CS", "U2", "spi"),
+        _row("D8", "U3_CS", "U3", "spi"),
+    ]
+    assert checks.wiring_valid(_with_wiring(rows)) == []
+
+
+def test_shared_cs_pin_is_error():
+    rows = [_row("D7", "U2_CS", "U2", "spi"), _row("D7", "U3_CS", "U3", "spi")]
+    assert any("D7 is used twice" in m for m in _messages(checks.wiring_valid(_with_wiring(rows))))
+
+
+def test_uart_and_onewire_on_one_pin_is_error():
+    rows = [_row("D4", "U2_TXD", "U2", "uart"), _row("D4", "U3_DQ", "U3", "onewire")]
+    assert any("D4 is used twice" in m for m in _messages(checks.wiring_valid(_with_wiring(rows))))
+
+
 # ---- libraries_pinned
 
 
@@ -455,3 +582,30 @@ def test_out_of_stock_zero_and_below_qty():
 def test_price_checks_run_after_builder():
     names = {c.__name__ for c in reviewer_core.CHECKS_AFTER["builder"]}
     assert {"lcsc_unknown", "price_missing", "out_of_stock"} <= names
+
+
+# ---- uncovered_items
+
+
+def _with_uncovered(items: list[str]) -> ProjectState:
+    return apply_result(ProjectState(project_id="p", prompt="x"), "ideator", {"uncovered": items})
+
+
+def test_uncovered_empty():
+    assert checks.uncovered_items(_with_uncovered([])) == []
+
+
+def test_uncovered_one_warning_in_order_without_duplicates():
+    issues = checks.uncovered_items(_with_uncovered(["GPS", "buzzer", "GPS", "camera"]))
+    assert len(issues) == 1
+    issue = issues[0]
+    assert issue.check == "uncovered_items" and issue.team == "ideator"
+    assert issue.severity == "warning" and issue.ref is None
+    assert issue.message == "The parts library can't cover yet: GPS, buzzer, camera."
+
+
+def test_uncovered_never_burns_ideator_retries():
+    state = apply_result(_full_state("temp_oled"), "ideator", {"uncovered": ["GPS"]})
+    issues = reviewer_core.review("ideator", state)
+    assert [i.check for i in issues if i.severity == "warning"] == ["uncovered_items"]
+    assert reviewer_core.errors(issues) == []

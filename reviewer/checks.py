@@ -12,7 +12,7 @@ from functools import cache
 from pathlib import Path
 
 from library.schema import Board, Module, load_all, load_board
-from shared.schemas import BomLine, Issue, PartChoice, ProjectState
+from shared.schemas import BomLine, Issue, PartChoice, ProjectState, WiringRow
 
 BOARD: Board = load_board()
 
@@ -26,9 +26,6 @@ UNO_SIGNAL_PINS = set(BOARD.pins.digital) | set(BOARD.pins.analog)
 # BOM line for the board itself (no wiring rows of its own). Fixtures use U1.
 BOARD_REF = "U1"
 BOARD_ROLE = "microcontroller board"
-
-# Module pin functions that module_pins_wired does not require (bus wiring not modelled yet).
-UNWIRED_FUNCTIONS = {"spi", "uart", "onewire"}
 
 LIBS_FILE = Path(__file__).resolve().parents[1] / "fixtures" / "arduino-libs.txt"
 
@@ -252,18 +249,44 @@ def parts_powered(state: ProjectState) -> list[Issue]:
     return issues
 
 
+def _spi_role(state: ProjectState, w: WiringRow) -> str:
+    """mosi/miso/sck/cs of an spi wiring row: the library module pin's role, else the net."""
+    line = next((b for b in state.builder.bom if b.ref == w.part_ref), None)
+    choice = _choice_for(line, state.ideator.part_choices) if line else None
+    module = _modules().get(choice.module_id) if choice else None
+    if module is not None:
+        name = w.part_pin.strip().upper()
+        for pin in module.pinout:
+            if pin.function == "spi" and pin.pin.strip().upper() == name and pin.role:
+                return pin.role
+    net = w.net.strip().lower()
+    return net if net in ("mosi", "miso", "sck") else "cs"
+
+
 def pins_capable(state: ProjectState) -> list[Issue]:
-    """Signals sit on board pins that can carry them (I2C, analog, PWM)."""
+    """Signals sit on board pins that can carry them (I2C, analog, PWM, SPI, UART, OneWire).
+
+    SPI mosi/miso/sck need the hardware SPI pins; SPI cs, UART and OneWire need a digital
+    pin that isn't the USB serial line (D0/D1).
+    """
     pins = BOARD.pins
+    free_digital = set(pins.digital) - set(pins.serial)
     allowed = {
         "i2c_sda": {pins.i2c_sda},
         "i2c_scl": {pins.i2c_scl},
         "analog": set(pins.analog),
         "pwm": set(pins.pwm),
+        "spi mosi": {pins.spi_mosi},
+        "spi miso": {pins.spi_miso},
+        "spi sck": {pins.spi_sck},
+        "spi cs": free_digital,
+        "uart": free_digital,
+        "onewire": free_digital,
     }
     issues: list[Issue] = []
     for w in state.builder.wiring:
-        ok = allowed.get(w.signal)
+        kind = f"spi {_spi_role(state, w)}" if w.signal == "spi" else w.signal
+        ok = allowed.get(kind)
         if ok is None or _norm_pin(w.board_pin) in ok:
             continue
         issues.append(
@@ -272,7 +295,7 @@ def pins_capable(state: ProjectState) -> list[Issue]:
                 team="builder",
                 ref=w.board_pin,
                 message=(
-                    f"{w.part_ref}.{w.part_pin} is a {w.signal} signal on {w.board_pin}; "
+                    f"{w.part_ref}.{w.part_pin} is a {kind} signal on {w.board_pin}; "
                     f"{BOARD.name} supports it only on {', '.join(sorted(ok))}."
                 ),
             )
@@ -281,7 +304,7 @@ def pins_capable(state: ProjectState) -> list[Issue]:
 
 
 def module_pins_wired(state: ProjectState) -> list[Issue]:
-    """Every library module pin (except spi/uart/onewire) has a wiring row.
+    """Every library module pin (spi/uart/onewire included) has a wiring row.
 
     BOM lines are mapped to part choices by role; lines that don't map to exactly one
     part choice with a library module are skipped.
@@ -295,8 +318,6 @@ def module_pins_wired(state: ProjectState) -> list[Issue]:
         if module is None:
             continue
         for pin in module.pinout:
-            if pin.function in UNWIRED_FUNCTIONS:
-                continue
             if (line.ref, pin.pin.strip().upper()) not in wired:
                 issues.append(
                     Issue(
@@ -442,3 +463,22 @@ def out_of_stock(state: ProjectState) -> list[Issue]:
     """Lines whose known LCSC stock is below the quantity needed (0 included)."""
     refs = [b.ref for b in state.builder.bom if b.pcb.stock is not None and b.pcb.stock < b.qty]
     return _refs_warning("out_of_stock", refs, "Not enough LCSC stock for")
+
+
+def uncovered_items(state: ProjectState) -> list[Issue]:
+    """One warning listing spec items the parts library can't cover yet.
+
+    Warning only: a retry can't add library modules, so it must not burn Ideator retries.
+    """
+    items = list(dict.fromkeys(state.ideator.uncovered))
+    if not items:
+        return []
+    return [
+        Issue(
+            check="uncovered_items",
+            team="ideator",
+            severity="warning",
+            ref=None,
+            message=f"The parts library can't cover yet: {', '.join(items)}.",
+        )
+    ]

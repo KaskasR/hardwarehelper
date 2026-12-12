@@ -1,0 +1,46 @@
+id: pir_motion_sensor
+name: PIR motion sensor module (BISS0001-based, Adafruit 189 / HC-SR501 class)
+category: sensor
+ref_prefix: U
+breakout:
+  name: "Adafruit PIR (motion) sensor, product 189"
+  buy_link: "https://www.adafruit.com/product/189"
+chip: BISS0001  # Adafruit PIR learn guide PDF p.4 ("most small hobbyist sensors use the BISS0001") and p.5 ("BIS0001 Datasheet ... (the decoder chip used)")
+lcsc: C_TODO  # C_TODO: BISS0001 bare-chip listing not confirmed; jlcpcb.com parts search for "BISS0001" returned no results (2026-12-12); lcsc.com not checked
+jlcpcb_class: TODO
+arduino_library: null  # read with digitalRead(), no library
+interface: digital
+i2c_addresses: []
+logic_voltage: "supply 5-12V (on-board 3.3V regulator; 5V is ideal); output is 3.3V high / low (Adafruit PIR learn guide PDF p.5 and p.13; Adafruit product 189 page)"
+pinout:  # order from learn guide PDF p.4: "3-pin ground/out/power pads"; pin names are ours, silkscreen labels not verified
+  - {pin: GND, function: ground}
+  - {pin: OUT, function: digital}
+  - {pin: VCC, function: power}
+gotchas:
+  - text: "After power-up, wait 30-60 seconds for the PIR to stabilize; the output may toggle during that time."
+    source: "Adafruit PIR learn guide PDF p.13, https://cdn-learn.adafruit.com/downloads/pdf/pir-passive-infrared-proximity-motion-sensor.pdf"
+  - text: "Retrigger jumper: H = retriggering (output stays high while motion continues, recommended for most uses); L = non-retriggering (output toggles on and off), use for edge-triggered inputs."
+    source: "Adafruit PIR learn guide PDF p.13-15"
+  - text: "Output high is 3.3V, not 5V; the Uno reads it as HIGH on a digital pin."
+    source: "Adafruit PIR learn guide PDF p.13 (\"the output pin will go 'high' to 3.3V\"); Adafruit product 189 page (\"Digital signal output is 3.3V high/low\"). Uno threshold part (unverified)"
+  - text: "Sensitivity trimpot on the back (clockwise = more sensitive); TIME trimpot sets how long the output stays high, about 2.5 s fully counter-clockwise to about 250 s fully clockwise."
+    source: "Adafruit PIR learn guide PDF p.15-16"
+  - text: "Pinout varies between PIR modules (HC-SR501 clones included); triple-check the silkscreen before wiring. Reversed wiring will not damage the Adafruit PIR but it will not work."
+    source: "Adafruit PIR learn guide PDF p.11-12"
+  - text: "Can be set off by pets; it reports motion only, not how many people or how close."
+    source: "Adafruit PIR learn guide PDF p.5"
+datasheet:  # no module datasheet; the Adafruit learn guide PDF holds the specs, page numbers below refer to it
+  path: TODO
+  url: "https://cdn-learn.adafruit.com/downloads/pdf/pir-passive-infrared-proximity-motion-sensor.pdf"
+key_specs:  # pages refer to the Adafruit PIR learn guide PDF (23 pages), fetched 2026-12-12
+  - {name: supply_voltage_min, value: 5, unit: V, page: 5}
+  - {name: supply_voltage_max, value: 12, unit: V, page: 5}
+  - {name: output_high_voltage, value: 3.3, unit: V, page: 13}
+  - {name: detection_range, value: 6, unit: m, page: 5}
+  - {name: warmup_time_max, value: 60, unit: s, page: 13}
+  - {name: supply_current, value: TODO, unit: uA, page: null}
+firmware:  # plain digitalRead(): 1 = motion, 0 = idle
+  setup: |
+    pinMode({PIN_OUT}, INPUT);
+  readings:
+    - {name: motion, label: Motion, expr: "digitalRead({PIN_OUT})", unit: "", decimals: 0}

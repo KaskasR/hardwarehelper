@@ -1,0 +1,38 @@
+id: push_button
+name: Momentary push button module (digital output, Seeed Grove - Button)
+category: input
+ref_prefix: SW
+breakout:
+  name: "Seeed Studio Grove - Button"
+  buy_link: "https://www.seeedstudio.com/Grove-Button-p-766.html"  # store link from the Grove - Button wiki, https://wiki.seeedstudio.com/Grove-Button/
+chip: TODO  # wiki names no switch part; the schematic is only in the Eagle/PDF zip (https://files.seeedstudio.com/wiki/Grove_Button/resources/Grove_-_Button_v1.0_Source_File.zip), not checked
+lcsc: C_TODO  # C_TODO: no MPN for the tactile switch on the Grove - Button wiki (checked 2026-12-12); source zip not opened; DFRobot DFR0029 wiki also names no part
+jlcpcb_class: TODO
+arduino_library: null  # read with digitalRead(), no library
+interface: digital
+i2c_addresses: []
+logic_voltage: "3.3/5V operating voltage; output HIGH when pressed, LOW when released (Seeed Grove - Button wiki, https://wiki.seeedstudio.com/Grove-Button/)"
+pinout:  # Grove connector order SIG, NC, VCC, GND (wiki GrovePi example comment "# SIG,NC,VCC,GND"; Arduino table: yellow SIG -> D2, white NC, red VCC -> 5V, black GND). NC is not connected and is left out so the Builder does not wire it.
+  - {pin: SIG, function: digital}
+  - {pin: VCC, function: power}
+  - {pin: GND, function: ground}
+gotchas:
+  - text: "Active-high: SIG is HIGH while pressed and LOW when released, so read it with pinMode INPUT, not INPUT_PULLUP."
+    source: "Seeed Grove - Button wiki, https://wiki.seeedstudio.com/Grove-Button/"
+  - text: "The Grove cable's white wire (NC) is not connected; leave it unwired."
+    source: "Seeed Grove - Button wiki, Arduino wiring table, https://wiki.seeedstudio.com/Grove-Button/"
+  - text: "The released-LOW level implies an on-board pull-down resistor; its value is not stated on the wiki. (unverified)"
+    source: "(unverified)"
+  - text: "Mechanical contacts bounce; debounce in software if counting presses. (unverified)"
+    source: "(unverified)"
+datasheet:  # no datasheet PDF; the wiki holds the spec table and links the schematic source zip
+  path: TODO
+  url: "https://wiki.seeedstudio.com/Grove-Button/"
+key_specs:  # wiki has no page numbers; facts are in logic_voltage/gotchas with sources
+  - {name: supply_voltage_range, value: TODO, unit: V, page: null}
+  - {name: electrical_life, value: TODO, unit: cycles, page: null}
+firmware:  # active-high per Seeed wiki ("outputs a HIGH signal when pressed"); 1 = pressed
+  setup: |
+    pinMode({PIN_SIG}, INPUT);
+  readings:
+    - {name: pressed, label: Pressed, expr: "digitalRead({PIN_SIG})", unit: "", decimals: 0}

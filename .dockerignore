@@ -1,0 +1,21 @@
+# Keep secrets and host build artefacts out of the image (deploy/Dockerfile does COPY . .).
+# Seeds and keys are passed at run time with --env-file, never baked in.
+.env
+.env.*
+!.env.example
+# The image builds its own Linux venv in /app/.venv; a host (macOS) venv would replace it.
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ruff_cache
+# Local tooling, worktrees, logs
+.git
+.claude
+logs
+*.seed
+secrets/
+*.agent_data.json
+agent_data*.json
+agent1*_data.json
+**/sketch/build/
