@@ -25,7 +25,7 @@ other four. Agents run on the team's machine, so they answer while it's online.
 | Builder | `builder-dev-kasra` | BOM, datasheets, wiring, firmware, compile | `agent1qgrz8dqnshvetlg7zmvkz5tcq7fjn0fr9y8e6fcxaxyvzsv8n73d2vxgt05` |
 | Reviewer | `reviewer-dev-kasra` | Plain-code checks at every handoff | `agent1qv6v9w7kqsxvyt0hc8xgjrgd5sjyuf8p26xks6r6s6qu823p9jyassggqrh` |
 
-Concierge on Agentverse: TBD (profile link).
+Concierge on Agentverse: https://agentverse.ai/agents/details/agent1qdzfju0sapzjzs7jfxy828hmdl8lnk8k4y9vu0vlsfy2lmcu499yys9xc9k/profile
 
 ## Setup
 
