@@ -101,7 +101,7 @@ def test_apply_result_rejects_non_owner(team):
 
 
 def test_section_fields():
-    assert section_fields("questioner") == {"spec", "assumptions"}
+    assert section_fields("questioner") == {"spec", "assumptions", "choices"}
     assert section_fields("ideator") == {"part_choices", "feature_ideas"}
     assert section_fields("builder") == {"bom", "datasheets", "wiring", "firmware", "quote"}
     assert section_fields("reviewer") == {"issues"}
@@ -112,3 +112,19 @@ def test_state_roundtrip_json():
         _state(), "questioner", {"spec": Spec(summary="s", power="USB", source="FIXTURE")}
     )
     assert ProjectState.model_validate_json(state.model_dump_json()) == state
+
+
+def test_question_choices():
+    from shared.schemas import QuestionChoices
+
+    c = QuestionChoices(question="Indoor?", options=["Indoors", "Outdoors"])
+    state = apply_result(_state(), "questioner", {"choices": [c]})
+    assert state.questioner.choices == [c]
+    for bad in (["only one"], ["a", "b", "c", "d", "e"]):
+        with pytest.raises(ValidationError):
+            QuestionChoices(question="q", options=bad)
+
+
+def test_old_state_without_choices_still_loads():
+    old = {"project_id": "p", "prompt": "x", "questioner": {"spec": None, "assumptions": []}}
+    assert ProjectState.model_validate(old).questioner.choices == []
