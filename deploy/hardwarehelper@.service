@@ -1,0 +1,18 @@
+# One unit per agent: hardwarehelper@concierge, hardwarehelper@builder, ...
+# Installed to /etc/systemd/system/ by deploy/setup_server.sh.
+[Unit]
+Description=Circuit Design Agent: %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=agent
+WorkingDirectory=/srv/hardwarehelper/src
+ExecStart=/usr/local/bin/uv run --no-sync python -m %i.agent
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+# Seeds and keys come from /srv/hardwarehelper/src/.env (mode 600), read by the app.
+
+[Install]
+WantedBy=multi-user.target
