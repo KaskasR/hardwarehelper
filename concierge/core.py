@@ -1,0 +1,100 @@
+"""Concierge logic: start a project and render the final package. Pure: no network, no uagents.
+
+Owner A. The Concierge owns only ProjectState's top-level metadata
+(project_id, prompt, fixture_id); it never writes team sections.
+"""
+
+from __future__ import annotations
+
+import uuid
+
+from shared.fixtures import DEFAULT_FIXTURE
+from shared.schemas import ProjectState
+
+# Scaffold only: keyword -> fixture. Replaced by the real Questioner flow later.
+_KEYWORDS = {
+    "plant_alarm": ("plant", "moisture", "soil", "water", "buzzer"),
+    "temp_oled": ("temperature", "temp", "thermometer", "oled", "display", "screen"),
+}
+
+
+def pick_fixture(prompt: str) -> str:
+    """Closest canned fixture for a prompt (most keyword hits; ties -> default)."""
+    text = prompt.lower()
+    scores = {fid: sum(word in text for word in words) for fid, words in _KEYWORDS.items()}
+    best = max(scores, key=lambda fid: scores[fid])
+    return best if scores[best] > 0 else DEFAULT_FIXTURE
+
+
+def new_project(prompt: str, project_id: str | None = None) -> ProjectState:
+    return ProjectState(
+        project_id=project_id or uuid.uuid4().hex[:12],
+        prompt=prompt,
+        fixture_id=pick_fixture(prompt),
+    )
+
+
+def render_package(state: ProjectState) -> str:
+    """Human-readable final package, used by the CLI and as the ASI:One chat reply."""
+    out: list[str] = [f"# Circuit design: {state.prompt}", ""]
+    if state.fixture_id:
+        out += [f"_Demo data (fixture `{state.fixture_id}`): no real part numbers or prices._", ""]
+
+    spec = state.questioner.spec
+    if spec:
+        out += ["## Spec", spec.summary, f"- Board: {spec.board}", f"- Power: {spec.power}"]
+        out += [f"- Requirement: {r}" for r in spec.requirements]
+        out += [f"- Assumption: {a.text} ({a.reason})" for a in state.questioner.assumptions]
+        out.append("")
+
+    if state.builder.bom:
+        out += [
+            "## Parts list",
+            "| Ref | Role | Prototype part | Chip | LCSC | Price | Stock |",
+            "|---|---|---|---|---|---|---|",
+        ]
+        for b in state.builder.bom:
+            price = f"${b.pcb.unit_price_usd:.2f}" if b.pcb.unit_price_usd is not None else "?"
+            stock = str(b.pcb.stock) if b.pcb.stock is not None else "?"
+            out.append(
+                f"| {b.ref} | {b.role} | {b.prototype.breakout_name} | {b.pcb.chip} "
+                f"| {b.pcb.lcsc} | {price} | {stock} |"
+            )
+        out.append("")
+
+    if state.ideator.part_choices:
+        out.append("## Why these parts")
+        out += [f"- **{p.name}**: {p.reason}" for p in state.ideator.part_choices]
+        out.append("")
+
+    if state.builder.wiring:
+        out += ["## Wiring", "| Uno pin | Part | Part pin | Net |", "|---|---|---|---|"]
+        out += [
+            f"| {w.board_pin} | {w.part_ref} | {w.part_pin} | {w.net} |"
+            for w in state.builder.wiring
+        ]
+        out.append("")
+
+    fw = state.builder.firmware
+    if fw:
+        libs = ", ".join(fw.libraries) or "none"
+        out += [
+            "## Firmware",
+            f"Sketch `{fw.sketch_name}` - compile: {fw.compile_status} - libraries: {libs}",
+            "```cpp",
+            fw.sketch.rstrip(),
+            "```",
+            "",
+        ]
+
+    if state.ideator.feature_ideas:
+        out.append("## Feature ideas")
+        out += [f"- **{f.title}**: {f.description}" for f in state.ideator.feature_ideas]
+        out.append("")
+
+    if state.reviewer.issues:
+        out.append("## Reviewer notes")
+        out += [f"- [{i.severity}] {i.check}: {i.message}" for i in state.reviewer.issues]
+        out.append("")
+
+    return "\n".join(out).rstrip() + "\n"

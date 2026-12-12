@@ -1,0 +1,31 @@
+"""Reviewer: which checks run at which handoff. Pure: no network, no uagents.
+
+Owner B. Writes only ProjectState.reviewer (issues).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from reviewer import checks
+from shared.schemas import Issue, ProjectState
+
+TEAM = "reviewer"
+
+Check = Callable[[ProjectState], list[Issue]]
+
+# Checks run after each team finishes its stage.
+CHECKS_AFTER: dict[str, tuple[Check, ...]] = {
+    "questioner": (checks.spec_complete,),
+    "ideator": (checks.parts_valid,),
+    "builder": (checks.wiring_valid, checks.firmware_valid),
+}
+
+
+def review(stage: str, state: ProjectState) -> list[Issue]:
+    """All issues (errors and warnings) for the handoff after `stage`."""
+    return [issue for check in CHECKS_AFTER.get(stage, ()) for issue in check(state)]
+
+
+def errors(issues: list[Issue]) -> list[Issue]:
+    return [i for i in issues if i.severity == "error"]

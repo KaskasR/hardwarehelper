@@ -1,0 +1,7 @@
+# Arduino libraries used by fixture sketches, pinned. One "Name@version" per line.
+# Single source of truth for CI (.github/workflows/ci.yml) and deploy/Dockerfile,
+# both via scripts/arduino_setup.sh. Versions taken from `arduino-cli lib search` on 2026-12-12.
+Adafruit SSD1306@2.5.18
+Adafruit GFX Library@2.0.1
+Adafruit BusIO@1.17.4
+Adafruit SHT31 Library@2.2.2

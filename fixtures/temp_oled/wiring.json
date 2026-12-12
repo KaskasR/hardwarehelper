@@ -1,0 +1,12 @@
+{
+  "wiring": [
+    {"net": "5V",  "board_pin": "5V",  "part_ref": "U2", "part_pin": "VCC", "signal": "power",   "source": "FIXTURE"},
+    {"net": "GND", "board_pin": "GND", "part_ref": "U2", "part_pin": "GND", "signal": "ground",  "source": "FIXTURE"},
+    {"net": "SDA", "board_pin": "A4",  "part_ref": "U2", "part_pin": "SDA", "signal": "i2c_sda", "source": "FIXTURE"},
+    {"net": "SCL", "board_pin": "A5",  "part_ref": "U2", "part_pin": "SCL", "signal": "i2c_scl", "source": "FIXTURE"},
+    {"net": "5V",  "board_pin": "5V",  "part_ref": "U3", "part_pin": "VIN", "signal": "power",   "source": "FIXTURE"},
+    {"net": "GND", "board_pin": "GND", "part_ref": "U3", "part_pin": "GND", "signal": "ground",  "source": "FIXTURE"},
+    {"net": "SDA", "board_pin": "A4",  "part_ref": "U3", "part_pin": "SDA", "signal": "i2c_sda", "source": "FIXTURE"},
+    {"net": "SCL", "board_pin": "A5",  "part_ref": "U3", "part_pin": "SCL", "signal": "i2c_scl", "source": "FIXTURE"}
+  ]
+}

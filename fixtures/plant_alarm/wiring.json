@@ -1,0 +1,10 @@
+{
+  "wiring": [
+    {"net": "5V",       "board_pin": "5V",  "part_ref": "U2",  "part_pin": "VCC",  "signal": "power",   "source": "FIXTURE"},
+    {"net": "GND",      "board_pin": "GND", "part_ref": "U2",  "part_pin": "GND",  "signal": "ground",  "source": "FIXTURE"},
+    {"net": "MOISTURE", "board_pin": "A0",  "part_ref": "U2",  "part_pin": "AOUT", "signal": "analog",  "source": "FIXTURE"},
+    {"net": "5V",       "board_pin": "5V",  "part_ref": "BZ1", "part_pin": "VCC",  "signal": "power",   "source": "FIXTURE"},
+    {"net": "GND",      "board_pin": "GND", "part_ref": "BZ1", "part_pin": "GND",  "signal": "ground",  "source": "FIXTURE"},
+    {"net": "BUZZER",   "board_pin": "D8",  "part_ref": "BZ1", "part_pin": "I/O",  "signal": "digital", "source": "FIXTURE"}
+  ]
+}

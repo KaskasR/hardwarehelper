@@ -1,0 +1,19 @@
+# Owner A = @KaskasR (concierge, questioner, ideator)
+# Owner B = @Andrewwang1003 (builder, reviewer, library)
+# Later rules win. Note: GitHub needs only ONE listed owner's approval per path;
+# "both owners approve shared/" is a team rule (see CLAUDE.md), not enforced here.
+
+# Co-owned by default: pipeline.py, tests/, fixtures/, docs/, scripts/, deploy/, CI, root files
+*                   @KaskasR @Andrewwang1003
+
+/concierge/         @KaskasR
+/questioner/        @KaskasR
+/ideator/           @KaskasR
+
+/builder/           @Andrewwang1003
+/reviewer/          @Andrewwang1003
+/library/           @Andrewwang1003
+
+/shared/            @KaskasR @Andrewwang1003
+/pyproject.toml     @KaskasR @Andrewwang1003
+/uv.lock            @KaskasR @Andrewwang1003

@@ -1,0 +1,40 @@
+{
+  "part_choices": [
+    {
+      "role": "moisture sensor",
+      "module_id": "capacitive_soil_moisture",
+      "name": "Capacitive soil moisture sensor module (analog output)",
+      "reason": "FIXTURE: capacitive probes do not corrode like resistive ones; one analog pin",
+      "alternatives": [
+        {"name": "Resistive soil moisture probe", "why_not": "FIXTURE: exposed electrodes corrode over time"}
+      ],
+      "i2c_address": null,
+      "source": "FIXTURE"
+    },
+    {
+      "role": "alarm",
+      "module_id": "active_buzzer",
+      "name": "Active buzzer module",
+      "reason": "FIXTURE: beeps from a single digital HIGH, no tone generation needed",
+      "alternatives": [
+        {"name": "Passive buzzer", "why_not": "FIXTURE: needs tone() and is quieter without tuning"}
+      ],
+      "i2c_address": null,
+      "source": "FIXTURE"
+    }
+  ],
+  "feature_ideas": [
+    {
+      "title": "Status LED",
+      "description": "FIXTURE: Green LED when the soil is fine, so you know the device is running.",
+      "extra_parts": ["LED", "resistor"],
+      "source": "FIXTURE"
+    },
+    {
+      "title": "Quiet hours",
+      "description": "FIXTURE: Use a light sensor to stay silent at night.",
+      "extra_parts": ["photoresistor", "resistor"],
+      "source": "FIXTURE"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Lint and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run ruff check
+      - run: uv run ruff format --check .
+      - run: uv run pytest
+      - name: Pipeline smoke test
+        run: uv run python -m pipeline "temperature display with an OLED"
+
+  arduino:
+    name: Compile fixture sketches (Uno)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+        with:
+          version: "1.6.0"
+      - name: Install AVR core and pinned libraries
+        run: ./scripts/arduino_setup.sh
+      - name: Compile every sketch in fixtures/
+        run: ./scripts/compile_fixtures.sh

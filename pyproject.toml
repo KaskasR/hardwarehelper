@@ -1,0 +1,40 @@
+[project]
+name = "circuit-design-agent"
+version = "0.1.0"
+description = "Multi-agent circuit designer for Arduino Uno, built on Fetch.ai uAgents"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pydantic>=2",
+    "python-dotenv>=1.2.4",
+    "pyyaml>=6.0.4",
+    "uagents>=0.25.5",
+    "uagents-core>=0.4.12",
+]
+
+[tool.uv]
+# Not an installable package: modules are imported from the repo root.
+package = false
+
+[tool.pytest.ini_options]
+addopts = "--import-mode=importlib -q"
+pythonpath = ["."]
+testpaths = [
+    "shared", "concierge", "questioner", "ideator", "builder", "reviewer", "library", "tests",
+]
+# uagents creates its event loop with a deprecated asyncio call when Agent() is built.
+filterwarnings = ["ignore:There is no current event loop:DeprecationWarning:uagents"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["fixtures"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+]
