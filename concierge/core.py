@@ -6,11 +6,15 @@ Owner A. The Concierge owns only ProjectState's top-level metadata
 
 from __future__ import annotations
 
+import json
 import re
 import uuid
+from typing import Any
+
+from pydantic import BaseModel
 
 from shared.fixtures import DEFAULT_FIXTURE
-from shared.schemas import ProjectState
+from shared.schemas import ProjectState, QuestionChoices
 
 # ASI:One keeps "@agent1..." / "@handle" mentions at the start of the message text.
 _LEADING_MENTIONS = re.compile(r"^(?:\s*@\S+)+")
@@ -19,6 +23,203 @@ _LEADING_MENTIONS = re.compile(r"^(?:\s*@\S+)+")
 def clean_prompt(text: str) -> str:
     """Strip leading @mentions and surrounding whitespace from a chat message."""
     return _LEADING_MENTIONS.sub("", text).strip()
+
+
+# ---------------------------------------------------------------- conversations
+# One open conversation per chat sender, while the Concierge waits for answers to the
+# Questioner's open questions. It asks at most once, then designs with what it has.
+
+CONVERSATION_TTL_S = 30 * 60
+ANSWERS_HEADER = "Answers to follow-up questions:"
+HELP_TEXT = "Describe the device you want to build, e.g. 'temperature display with an OLED'."
+RESET_TEXT = "OK, starting over. " + HELP_TEXT
+
+_RESET = {"start over", "restart", "reset", "new project", "new"}
+_SKIP = {
+    "skip",
+    "just build it",
+    "build it",
+    "go ahead",
+    "you decide",
+    "whatever",
+    "no preference",
+    "idk",
+    "i don't know",
+    "dont care",
+    "don't care",
+}
+
+
+class Reply(BaseModel):
+    """One chat reply: text, plus an optional ASI:One card (MetadataContent.metadata)."""
+
+    text: str
+    card: dict[str, str] | None = None
+
+
+class Conversation(BaseModel):
+    """Stored in the agent's key-value storage as JSON, keyed by sender address."""
+
+    prompt: str
+    questions: list[str]
+    state: dict[str, Any]  # ProjectState after the questioner stage, as JSON
+    updated_at: float
+
+
+def _normalized(text: str) -> str:
+    return re.sub(r"[^a-z' ]", "", text.lower()).strip()
+
+
+def wants_reset(text: str) -> bool:
+    return _normalized(text) in _RESET
+
+
+def wants_skip(text: str) -> bool:
+    return _normalized(text) in _SKIP
+
+
+def is_expired(conv: Conversation, now: float) -> bool:
+    return now - conv.updated_at > CONVERSATION_TTL_S
+
+
+def format_questions(questions: list[str], choices: list[QuestionChoices] = ()) -> str:
+    """Plain-text questions (with options), readable even where the card doesn't render."""
+    options = {c.question: c.options for c in choices}
+    lines = ["Before I design this, a few quick questions:", ""]
+    for i, q in enumerate(questions, 1):
+        opts = options.get(q)
+        lines.append(f"{i}. {q}" + (f" ({' / '.join(opts)})" if opts else ""))
+    lines += [
+        "",
+        "Pick your answers in the card, or reply in your own words. "
+        "Say **skip** and I'll use sensible defaults.",
+    ]
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------- ASI:One interactive card
+# Format: ASI:One "Interactive Cards" (custom card_kind, element tree), checked 2026-12-12
+# against innovationlab.fetch.ai/resources/docs/interactive-cards/asi-interactive-cards and
+# docs.agentverse.ai .../element-tree-primitives. If the payload doesn't validate, ASI:One
+# just shows the text, which is why format_questions() stands on its own.
+
+CARD_SUBMIT = "submit_answers"
+CARD_SKIP = "skip_questions"
+_OTHER_FIELD = "other"
+
+
+def _field(i: int) -> str:
+    return f"q{i}"
+
+
+def question_card(questions: list[str], choices: list[QuestionChoices] = ()) -> dict[str, Any]:
+    """card_payload for the follow-up questions: a dropdown per question (free text if the
+    Questioner gave no options), an optional "anything else" box, Skip and Submit buttons."""
+    options = {c.question: c.options for c in choices}
+    children: list[dict[str, Any]] = [
+        {"type": "text", "value": "Pick what fits, or skip and I'll decide.", "style": "muted"}
+    ]
+    for i, q in enumerate(questions, 1):
+        opts = options.get(q)
+        if opts:
+            children.append(
+                {
+                    "type": "input",
+                    "name": _field(i),
+                    "kind": "select",
+                    "label": q,
+                    "options": [{"value": o, "label": o} for o in opts],
+                }
+            )
+        else:
+            children.append({"type": "input", "name": _field(i), "kind": "text", "label": q})
+    children.append(
+        {
+            "type": "input",
+            "name": _OTHER_FIELD,
+            "kind": "text",
+            "label": "Anything else? (optional)",
+            "placeholder": "e.g. battery powered, must be quiet",
+        }
+    )
+    children.append(
+        {
+            "type": "group",
+            "direction": "row",
+            "gap": 8,
+            "children": [
+                {
+                    "type": "button",
+                    "label": "Skip",
+                    "action": {
+                        "selection": {"action": CARD_SKIP},
+                        "bypass_required_validation": True,
+                    },
+                },
+                {
+                    "type": "button",
+                    "label": "Design it",
+                    "primary": True,
+                    "action": {"selection": {"action": CARD_SUBMIT}},
+                },
+            ],
+        }
+    )
+    return {"root": {"type": "section", "title": "A few quick questions", "children": children}}
+
+
+def card_metadata(payload: dict[str, Any]) -> dict[str, str]:
+    """MetadataContent.metadata for a custom card (all values must be strings)."""
+    return {
+        "card_protocol_version": "1",
+        "requires_card_interaction": "true",
+        "card_kind": "custom",
+        "card_payload": json.dumps(payload),
+        "preferred_drawer_width_px": "540",
+    }
+
+
+def read_card_reply(text: str, questions: list[str]) -> tuple[str, str] | None:
+    """Interpret a reply that came from the card.
+
+    Returns ("skip", "") or ("answers", readable answers), or None if the text isn't a card
+    reply (then it's the user's own words). Direct @mention replies arrive as JSON; replies
+    routed through the ASI:One planner arrive as prose that names the action.
+    """
+    try:
+        data = json.loads(text)
+    except (json.JSONDecodeError, TypeError):
+        data = None
+    if isinstance(data, dict) and data.get("action") in (CARD_SKIP, CARD_SUBMIT):
+        if data["action"] == CARD_SKIP:
+            return "skip", ""
+        lines = []
+        for i, q in enumerate(questions, 1):
+            value = str(data.get(_field(i), "")).strip()
+            if value:
+                lines.append(f"{q} -> {value}")
+        other = str(data.get(_OTHER_FIELD, "")).strip()
+        if other:
+            lines.append(f"Also: {other}")
+        return ("answers", "; ".join(lines)) if lines else ("skip", "")
+    if CARD_SKIP in text:
+        return "skip", ""
+    if CARD_SUBMIT in text:
+        return "answers", text
+    return None
+
+
+def merge_answers(prompt: str, questions: list[str], answers: str) -> str:
+    """Original request plus the user's answers, as the prompt for a second Questioner run.
+
+    The first line stays the original request (it's the package title).
+    """
+    asked = "\n".join(f"- {q}" for q in questions)
+    return f"{prompt}\n\n{ANSWERS_HEADER}\nQuestions asked:\n{asked}\nUser's answers: {answers}"
+
+
+def title(state: ProjectState) -> str:
+    return state.prompt.splitlines()[0] if state.prompt else ""
 
 
 # Scaffold only: keyword -> fixture. Replaced by the real Questioner flow later.
@@ -51,7 +252,7 @@ def spec_is_live(state: ProjectState) -> bool:
 
 def render_package(state: ProjectState) -> str:
     """Human-readable final package, used by the CLI and as the ASI:One chat reply."""
-    out: list[str] = [f"# Circuit design: {state.prompt}", ""]
+    out: list[str] = [f"# Circuit design: {title(state)}", ""]
     if state.fixture_id:
         demo = "parts, wiring and firmware" if spec_is_live(state) else "everything"
         out += [
@@ -85,6 +286,15 @@ def render_package(state: ProjectState) -> str:
     if state.ideator.part_choices:
         out.append("## Why these parts")
         out += [f"- **{p.name}**: {p.reason}" for p in state.ideator.part_choices]
+        out.append("")
+
+    if state.ideator.uncovered:
+        out += [
+            "## Not covered by the parts library yet",
+            "The design needs these, but no module in our parts library provides them yet, "
+            "so they're missing from the parts list and wiring:",
+        ]
+        out += [f"- {item}" for item in state.ideator.uncovered]
         out.append("")
 
     if state.builder.wiring:

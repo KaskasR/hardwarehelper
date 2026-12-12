@@ -1,0 +1,26 @@
+id: capacitive_soil_moisture
+name: Capacitive soil moisture sensor module (analog output)
+category: sensor
+breakout:
+  name: "Capacitive soil moisture sensor module (analog output)"
+  buy_link: TODO
+chip: TODO
+lcsc: C_TODO
+jlcpcb_class: TODO
+arduino_library: null  # read with analogRead(), no library
+interface: analog
+i2c_addresses: []
+logic_voltage: TODO
+pinout:  # TODO: verify names and order against the module silkscreen (names taken from the plant_alarm fixture)
+  - {pin: GND, function: ground}
+  - {pin: VCC, function: power}
+  - {pin: AOUT, function: analog}
+gotchas:
+  - text: "Readings depend on soil type and probe depth; the dry threshold must be calibrated by hand. (unverified)"
+    source: "(unverified)"
+datasheet:
+  path: TODO
+  url: TODO
+key_specs:
+  - {name: supply_voltage_range, value: TODO, unit: V, page: null}
+  - {name: output_voltage_range, value: TODO, unit: V, page: null}

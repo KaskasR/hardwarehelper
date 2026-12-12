@@ -12,13 +12,15 @@ Co-owned: changes here affect both owners.
 
 from __future__ import annotations
 
+import asyncio
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
+from typing import Any
 
 from builder import core as builder_core
 from builder.compile import compile_firmware
 from concierge import core as concierge_core
-from ideator import core as ideator_core
+from ideator import llm as ideator_llm
 from questioner import llm as questioner_llm
 from reviewer import core as reviewer_core
 from shared.schemas import Issue, ProjectState, apply_result
@@ -38,7 +40,7 @@ def build_and_compile(state: ProjectState, feedback: list[Issue]) -> dict:
 
 DEFAULT_TEAMS: tuple[tuple[str, TeamFn], ...] = (
     ("questioner", questioner_llm.run),
-    ("ideator", ideator_core.run),
+    ("ideator", ideator_llm.run),
     ("builder", build_and_compile),
 )
 
@@ -56,17 +58,86 @@ def run(
     project_id: str | None = None,
     teams: Sequence[tuple[str, TeamFn]] = DEFAULT_TEAMS,
     max_retries: int = MAX_RETRIES,
+    stop_after: str | None = None,
 ) -> ProjectState:
-    """Run every stage with Reviewer checks between them; return the final state."""
+    """Run every stage with Reviewer checks between them; return the final state.
+
+    `stop_after="questioner"` returns right after that stage (and its checks), so the
+    Concierge can ask follow-up questions; continue later with `resume`.
+    """
     state = concierge_core.new_project(prompt, project_id=project_id)
-    order = [name for name, _ in teams]
+    return resume(state, teams=teams, max_retries=max_retries, stop_after=stop_after)
+
+
+CallTeam = Callable[[str, ProjectState, list[Issue]], Awaitable[dict[str, Any]]]
+Review = Callable[[str, ProjectState], Awaitable[list[Issue]]]
+
+
+def resume(
+    state: ProjectState,
+    *,
+    start_at: str | None = None,
+    teams: Sequence[tuple[str, TeamFn]] = DEFAULT_TEAMS,
+    max_retries: int = MAX_RETRIES,
+    stop_after: str | None = None,
+) -> ProjectState:
+    """Run stages from `start_at` (default: the first) onward, on an existing state.
+
+    Earlier stages are treated as done, but a Reviewer error can still send work back
+    to them (the retry rule is the same as in `run`). In-process: each team is a function.
+    """
     fns = dict(teams)
 
-    for idx, (stage, fn) in enumerate(teams):
-        state = apply_result(state, stage, fn(state, []))
+    async def call_team(stage: str, st: ProjectState, feedback: list[Issue]) -> dict[str, Any]:
+        return fns[stage](st, feedback)
+
+    async def review(stage: str, st: ProjectState) -> list[Issue]:
+        return reviewer_core.review(stage, st)
+
+    # A private loop, not asyncio.run(): asyncio.run() clears the thread's current loop,
+    # which breaks code that later calls asyncio.get_event_loop() (uagents' Agent() does).
+    loop = asyncio.new_event_loop()
+    try:
+        return loop.run_until_complete(
+            resume_async(
+                state,
+                order=[name for name, _ in teams],
+                call_team=call_team,
+                review=review,
+                start_at=start_at,
+                max_retries=max_retries,
+                stop_after=stop_after,
+            )
+        )
+    finally:
+        loop.close()
+
+
+async def resume_async(
+    state: ProjectState,
+    *,
+    order: Sequence[str],
+    call_team: CallTeam,
+    review: Review,
+    start_at: str | None = None,
+    max_retries: int = MAX_RETRIES,
+    stop_after: str | None = None,
+) -> ProjectState:
+    """The stage loop and retry rule, independent of how teams are reached.
+
+    `call_team(stage, state, feedback)` returns that team's section updates and
+    `review(stage, state)` returns the Reviewer's issues. `resume` passes local
+    functions; the Concierge passes ones that message the team agents.
+    """
+    first = order.index(start_at) if start_at else 0
+
+    for idx, stage in enumerate(order):
+        if idx < first:
+            continue
+        state = apply_result(state, stage, await call_team(stage, state, []))
         retries = 0
         while True:
-            issues = reviewer_core.review(stage, state)
+            issues = await review(stage, state)
             errors = reviewer_core.errors(issues)
             if not errors:
                 break
@@ -78,9 +149,11 @@ def run(
             start = min(order.index(t) for t in owners)
             for name in order[start : idx + 1]:
                 feedback = [e for e in errors if e.team == name]
-                state = apply_result(state, name, fns[name](state, feedback))
+                state = apply_result(state, name, await call_team(name, state, feedback))
 
         state = apply_result(state, "reviewer", {"issues": [*state.reviewer.issues, *issues]})
+        if stage == stop_after:
+            break
 
     return state
 

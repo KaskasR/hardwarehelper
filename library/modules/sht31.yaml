@@ -15,20 +15,20 @@ interface: i2c
 i2c_addresses:
   - value: "0x44"
     source: "Adafruit SHT31 Library 2.2.2 Adafruit_SHT31.h line 26 (SHT31_DEFAULT_ADDR)"
-logic_voltage: TODO
+logic_voltage: "chip VDD 2.15-5.5V (Sensirion Datasheet SHT3x-DIS, Version 7, December 2022 p.6, Table 4); breakout regulator/level shifting unverified"
 pinout:  # TODO: verify names and order against the module silkscreen
   - {pin: VIN, function: power}
   - {pin: GND, function: ground}
   - {pin: SCL, function: i2c_scl}
   - {pin: SDA, function: i2c_sda}
 gotchas:
-  - text: "An alternate I2C address exists (selected by the ADDR pin); value not yet verified, see datasheet. (unverified)"
-    source: "(unverified)"
-datasheet:
+  - text: "I2C address is set by the chip's ADDR pin: 0x44 when ADDR is logic low (default), 0x45 when logic high. ADDR must not be left floating. How the breakout ties ADDR is unverified."
+    source: "Sensirion Datasheet SHT3x-DIS, Version 7, December 2022 p.9, Table 8 and section 3.4 (p.8-9)"
+datasheet:  # Sensirion Datasheet SHT3x-DIS, Version 7, December 2022; printed page numbers (n/22) match PDF page numbers
   path: TODO
-  url: TODO
+  url: "https://sensirion.com/media/documents/213E6A3B/63A5A569/Datasheet_SHT3x_DIS.pdf"
 key_specs:
-  - {name: supply_voltage_range, value: TODO, unit: V, page: null}
-  - {name: temperature_accuracy, value: TODO, unit: degC, page: null}
-  - {name: humidity_accuracy, value: TODO, unit: "%RH", page: null}
-  - {name: alternate_i2c_address, value: TODO, unit: null, page: null}
+  - {name: supply_voltage_range, value: "2.15-5.5", unit: V, page: 6}  # Table 4, VDD min 2.15 / typ 3.3 / max 5.5
+  - {name: temperature_accuracy, value: "±0.2 typ (0 to 90 degC); max per Figure 9", unit: degC, page: 2}  # Table 2, SHT31 row
+  - {name: humidity_accuracy, value: "±2 typ; max per Figure 3", unit: "%RH", page: 2}  # Table 1, SHT31 row
+  - {name: alternate_i2c_address, value: "0x45 (ADDR pin logic high)", unit: null, page: 9}  # Table 8
