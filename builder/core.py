@@ -43,7 +43,7 @@ def make_quote(bom: list[BomLine]) -> Quote:
         source = "LIVE"
     else:
         source = "LIBRARY"
-    notes = "Prices unknown until LCSC lookup is implemented." if missing else ""
+    notes = "Some prices unknown (no LCSC data)." if missing else ""
     return Quote(pcb_parts_total_usd=total, missing_prices=missing, notes=notes, source=source)
 
 
