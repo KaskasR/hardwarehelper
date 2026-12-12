@@ -6,6 +6,9 @@ Add new lines under **Unreleased** (don't edit other lines; avoids merge conflic
 
 - Library: SHT31 and SSD1306 carry page-cited datasheet specs.
 - Library: Uno board pin file, soil-moisture and buzzer modules, typed pin functions.
+- Builder compiles firmware with arduino-cli (`builder/compile.py`), called from the Builder agent.
+- Questioner builds the spec with the ASI:One LLM (fixture fallback without a key).
+- Concierge strips leading `@mentions` that ASI:One adds to chat messages.
 
 ## v0.1.0 — 2026-12-12
 
