@@ -25,6 +25,7 @@ from uagents import Agent, Context, Protocol
 from uagents_core.contrib.protocols.chat import (
     ChatAcknowledgement,
     ChatMessage,
+    MetadataContent,
     TextContent,
     chat_protocol_spec,
 )
@@ -79,12 +80,10 @@ def build_agent() -> Agent:
         reply, conv = await asyncio.to_thread(chat.respond, conv, prompt, time.time())
         save_conversation(ctx.storage, sender, conv)
         ctx.logger.info(f"replied to {sender} ({'waiting for answers' if conv else 'done'})")
-        await ctx.send(
-            sender,
-            ChatMessage(
-                timestamp=datetime.now(UTC), content=[TextContent(type="text", text=reply)]
-            ),
-        )
+        content = [TextContent(type="text", text=reply.text)]
+        if reply.card:  # ASI:One interactive card; other clients just show the text
+            content.append(MetadataContent(type="metadata", metadata=reply.card))
+        await ctx.send(sender, ChatMessage(timestamp=datetime.now(UTC), content=content))
 
     @chat_proto.on_message(ChatAcknowledgement)
     async def handle_ack(ctx: Context, sender: str, msg: ChatAcknowledgement) -> None:
