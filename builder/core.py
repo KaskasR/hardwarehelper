@@ -5,9 +5,9 @@ Owner B. Writes only ProjectState.builder (bom, datasheets, wiring, firmware, qu
 BOM, datasheet facts and wiring are built from state.ideator.part_choices plus the parts
 library (library/modules/*.yaml) and the board file (library/boards/arduino_uno.yaml),
 see builder/bom.py and builder/wiring.py. With no part choices it falls back to the
-canned fixture data. Firmware is still the fixture sketch (not compiled here).
-Network lookups (LCSC price/stock, datasheets, gists) and the arduino-cli compile live
-in separate modules called from agent.py, not here. File reads are fine.
+canned fixture data. Firmware is still the fixture sketch.
+Network lookups (LCSC price/stock, datasheets, gists) live in separate modules called
+from agent.py, not here. The arduino-cli compile lives in builder/compile.py. File reads are fine.
 """
 
 from __future__ import annotations
@@ -51,7 +51,7 @@ def _fixture_firmware(fid: str) -> Firmware:
         sketch_name=sketch_name,
         sketch=sketch,
         libraries=load_json(fid, "firmware.json")["libraries"],
-        compile_status="not_run",  # TODO(owner B): compile via arduino-cli outside core.py
+        compile_status="not_run",  # filled in by builder/compile.py
         source="FIXTURE",
     )
 

@@ -43,6 +43,64 @@ the installed arduino:avr 1.8.8 core. New stub modules `capacitive_soil_moisture
   checks against `load_board()`; cite library specs.
 - A: the Ideator should only emit `module_id`s that exist in `library/modules/`.
 
+## 2026-12-12 · Andrewwang1003 (with Claude Code) · andrewwang/builder-compile
+**Changed:** New `builder/compile.py`: `compile_firmware(fw)` writes the sketch to a temp
+folder, runs `arduino-cli compile --fqbn arduino:avr:uno`, and returns a copy with
+`compile_status` ("ok"/"failed") and `compiler_output` (last 4000 chars) filled in. If
+arduino-cli is missing, the status stays "not_run" (Reviewer warning, no retries).
+`builder/agent.py` calls it after `core.run` (via `asyncio.to_thread`). `core.py` is still pure.
+Tests in `builder/tests/test_compile.py`.
+**Broken / known issues:**
+- Compile tests skip when arduino-cli isn't on PATH, which includes the CI python job.
+- `compile_firmware` doesn't install libraries; run `scripts/arduino_setup.sh` first.
+  (On B's machine `temp_oled` currently fails: Adafruit SHT31 is missing and GFX is 2.0.0,
+  not the pinned 2.0.1. That's an environment problem, not a code problem.)
+- `pipeline.py` doesn't compile yet, so in-process runs still show `not_run`.
+**Next:**
+- Co-owned: `pipeline.py` should call `builder.compile.compile_firmware` on the builder
+  firmware right after the builder step, before the Reviewer check (also fixes the Concierge path).
+- B: Builder BOM + wiring from `ideator.part_choices` + library (add soil-moisture and buzzer modules); then LCSC lookup.
+
+## 2026-12-12 · KaskasR (with Claude Code) · kasra/questioner-llm
+**Changed:** Questioner builds the Spec + assumptions with the ASI:One LLM
+(`questioner/llm.py`, stdlib HTTP, `response_format` json_schema, strict). `core.py` stays
+pure: `build_messages` (Reviewer feedback included on retries), `SPEC_SCHEMA`,
+`parse_response` (source="LLM"). Bad replies are retried once, then `LLMError`.
+No `ASI1_API_KEY` → fixture fallback, so tests/CI stay offline. `pipeline.py` now calls
+`questioner.llm.run`. Root `conftest.py` blanks `ASI1_API_KEY` in every test (no paid calls).
+Concierge runs the pipeline off the event loop and replies with a friendly error on failure.
+**Broken / known issues:**
+- Only the spec is real; Ideator/Builder still return the keyword-matched fixture, so an
+  unrelated prompt gets a real spec with temp_oled parts.
+- No multi-turn clarifying questions yet: unclear points land in `open_questions`
+  (a Reviewer warning) instead of being asked.
+- Endpoint verified with a fake key (clean 401); live call with a real key: see PR.
+**Next:**
+- A: multi-turn questions in the Concierge (ask open_questions, wait for the answer);
+  Ideator picking from library/.
+- B: library entries are now the bottleneck for a real Ideator.
+
+## 2026-12-12 · KaskasR (with Claude Code) · kasra/concierge-live
+**Changed:** Concierge verified live end to end: Agentverse "Chat with Agent" → mailbox →
+`concierge-dev-kasra` on a laptop → full fixture package back in the chat. Added
+`concierge.core.clean_prompt()`: ASI:One includes the `@agent1…` mention in the message
+text, so leading `@mentions` are now stripped before running the pipeline.
+**How to connect an agent (5 min):**
+1. `uv run python -m <team>.agent` (needs `.env` with `DEV_NAME` + seed).
+2. Open the "Agent inspector available at …" link from the log → **Connect** → **Mailbox**.
+   The log should then say "Successfully registered as mailbox agent in Agentverse".
+3. Restart the agent once (Ctrl+C, run again); the "Agent mailbox not found" warning is gone.
+4. agentverse.ai → **Agents** → your agent → **Chat with Agent** (opens ASI:One pointed at it).
+   This is the path we verified; finding the agent from ASI:One's "To:" box is untested.
+**Harmless log noise:** "not enough funds to register on Almanac contract" (API registration
+succeeds and is what the mailbox uses); occasional `Failed to retrieve messages: 503`
+(Agentverse blip; the mailbox client retries).
+**Broken / known issues:** Agent only reachable while the laptop runs it (needs the server).
+Agent has no public handle/README on Agentverse yet, so ASI:One search won't find it.
+**Next:**
+- A: Questioner via ASI:One LLM (Task 2); set a handle + readme for the prod Concierge.
+- B: register your agents with the steps above when you first run one.
+
 ## 2026-12-12 · KaskasR (with Claude Code) · chore/scaffold
 **Changed:** Initial repo scaffold. uv project (Python 3.12, uagents 0.26.1,
 uagents-core 0.4.12, pydantic 2). `shared/` schemas + `apply_result` ownership rule,
