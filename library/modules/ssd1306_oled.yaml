@@ -14,10 +14,10 @@ arduino_library:
 interface: i2c
 i2c_addresses:
   - value: "0x3C"
-    source: "Adafruit SSD1306 2.5.18 examples/ssd1306_128x64_i2c/ssd1306_128x64_i2c.ino line 35 comment ('0x3C for 128x32')"
+    source: "Adafruit SSD1306 2.5.18 examples/ssd1306_128x64_i2c/ssd1306_128x64_i2c.ino line 35 comment ('0x3C for 128x32'); Solomon Systech SSD1306 datasheet Rev 1.1 (Apr 2008, Advance Information) p.19 section 8.1.5 (SA0=0 -> 0b0111100)"
   - value: "0x3D"
-    source: "Adafruit SSD1306 2.5.18 examples/ssd1306_128x64_i2c/ssd1306_128x64_i2c.ino line 35 ('0x3D for 128x64')"
-logic_voltage: TODO
+    source: "Adafruit SSD1306 2.5.18 examples/ssd1306_128x64_i2c/ssd1306_128x64_i2c.ino line 35 ('0x3D for 128x64'); Solomon Systech SSD1306 datasheet Rev 1.1 (Apr 2008, Advance Information) p.19 section 8.1.5 (SA0=1 -> 0b0111101)"
+logic_voltage: "chip VDD 1.65-3.3V (Solomon Systech SSD1306 datasheet Rev 1.1 (Apr 2008, Advance Information) p.48, Table 12-1); breakout regulator/level shifting unverified"
 pinout:  # TODO: verify names and order against the module silkscreen
   - {pin: GND, function: ground}
   - {pin: VCC, function: power}
@@ -28,12 +28,16 @@ gotchas:
     source: "Adafruit SSD1306 2.5.18 example comment, line 35 (address split by panel size)"
   - text: "begin() mallocs a WIDTH*((HEIGHT+7)/8) = 1024-byte frame buffer at runtime for 128x64, half of the Uno's 2048 bytes of SRAM. Compile output does not include it."
     source: "Adafruit SSD1306 2.5.18 Adafruit_SSD1306.cpp line 499; arduino-cli compile reports 'Maximum is 2048 bytes' for arduino:avr:uno"
+  - text: "The bare SSD1306 is a 3.3V-max logic part: VDD absolute max is +4V and input pins are rated VSS-0.3 to VDD+0.3V. Driving it from the Uno's 5V I/O is only safe if the breakout regulates/level-shifts, which is unverified for generic modules."
+    source: "Solomon Systech SSD1306 datasheet Rev 1.1 (Apr 2008, Advance Information) p.47, Table 11-1 (Maximum Ratings); p.48, Table 12-1 (VDD 1.65-3.3V)"
+  - text: "The chip's slave address is chosen by the SA0 bit (the D/C# pin in I2C mode): 0b0111100 (0x3C) or 0b0111101 (0x3D). On a module this is fixed by the board wiring or a solder jumper (unverified)."
+    source: "Solomon Systech SSD1306 datasheet Rev 1.1 (Apr 2008, Advance Information) p.19, section 8.1.5 a); p.14 (D/C# acts as SA0 in I2C mode)"
   - text: "Header pin order (GND/VCC first vs VCC/GND first) differs between vendors; read the silkscreen. (unverified)"
     source: "(unverified)"
-datasheet:
+datasheet:  # Solomon Systech SSD1306 datasheet Rev 1.1 (Apr 2008, Advance Information); distributor mirror (Adafruit), solomon-systech.com only offers a request form. Printed page numbers (P n/59) match PDF page numbers for the pages cited.
   path: TODO
-  url: TODO
+  url: "https://cdn-shop.adafruit.com/datasheets/SSD1306.pdf"
 key_specs:
-  - {name: supply_voltage_range, value: TODO, unit: V, page: null}
-  - {name: i2c_max_clock, value: TODO, unit: kHz, page: null}
-  - {name: operating_current, value: TODO, unit: mA, page: null}
+  - {name: supply_voltage_range, value: "1.65-3.3 (VDD, logic)", unit: V, page: 48}  # Table 12-1; panel VCC is 7-15V (same table)
+  - {name: i2c_max_clock, value: "400 (derived: tcycle min 2.5 us)", unit: kHz, page: 54}  # Table 13-6
+  - {name: operating_current, value: "IDD 50 typ / 150 max (chip logic only; VDD=2.8V, VCC=12V, display all ON, contrast FFh); panel ICC 430 typ / 780 max", unit: uA, page: 48}  # Table 12-1; module total current not stated
