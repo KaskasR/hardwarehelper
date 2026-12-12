@@ -147,3 +147,14 @@ def test_read_card_reply():
     assert core.read_card_reply("The user picked skip_questions.", qs) == ("skip", "")
     assert core.read_card_reply("indoors please", qs) is None
     assert core.read_card_reply('{"unrelated": 1}', qs) is None
+
+
+def test_uncovered_section():
+    from shared.schemas import apply_result
+
+    state = core.new_project("plant alarm", project_id="p")
+    assert "Not covered by the parts library" not in core.render_package(state)
+    state = apply_result(state, "ideator", {"uncovered": ["soil moisture sensor"]})
+    text = core.render_package(state)
+    assert "## Not covered by the parts library yet" in text
+    assert "- soil moisture sensor" in text
