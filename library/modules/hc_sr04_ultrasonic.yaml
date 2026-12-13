@@ -1,0 +1,64 @@
+id: hc_sr04_ultrasonic
+name: HC-SR04 ultrasonic distance sensor module (Elecfreaks)
+category: sensor
+ref_prefix: U
+breakout:
+  name: "Elecfreaks HC-SR04 Ultrasonic Ranging Module"  # datasheet p.1 title "Ultrasonic Ranging Module HC - SR04" (Tech Support: services@elecfreaks.com)
+  buy_link: TODO
+chip: TODO  # datasheet names no IC; p.1 only says "The modules includes ultrasonic transmitters, receiver and control circuit"
+lcsc: C_TODO  # C_TODO: generic module; the datasheet names no control IC, so there is no bare chip to match. Not searched on lcsc.com/jlcpcb.com, 2026-12-12
+jlcpcb_class: TODO
+arduino_library: null  # driven with digitalWrite()/delayMicroseconds()/pulseIn(), no library
+interface: digital
+i2c_addresses: []
+logic_voltage: "Working voltage DC 5V; Trig takes a 10uS TTL pulse, Echo outputs a TTL level signal (Elecfreaks HC-SR04 datasheet p.1, Electric Parameter table, https://cdn.sparkfun.com/datasheets/Sensors/Proximity/HCSR04.pdf)"
+pinout:  # order and names from datasheet p.2 ("Vcc Trig Echo GND"); p.1 wiring list: 5V Supply, Trigger Pulse Input, Echo Pulse Output, 0V Ground
+  - {pin: VCC, function: power}
+  - {pin: Trig, function: digital}
+  - {pin: Echo, function: digital}
+  - {pin: GND, function: ground}
+gotchas:
+  - text: "Start a measurement with a high pulse of at least 10 us on Trig; the module then sends eight 40 kHz pulses and holds Echo high for the round-trip time. Distance in cm = echo high time in us / 58 (inch = us / 148)."
+    source: "Elecfreaks HC-SR04 datasheet p.1 (basic principle of work) and p.2 (timing diagram, Formula), https://cdn.sparkfun.com/datasheets/Sensors/Proximity/HCSR04.pdf"
+  - text: "Use a measurement cycle of over 60 ms so the trigger signal does not overlap the previous echo; do not read it in a tight loop."
+    source: "Elecfreaks HC-SR04 datasheet p.2"
+  - text: "If wiring while powered, connect GND first, otherwise the module may not work normally."
+    source: "Elecfreaks HC-SR04 datasheet p.3 (Attention)"
+  - text: "For reliable readings the target should be at least 0.5 square meters and as smooth (flat) as possible."
+    source: "Elecfreaks HC-SR04 datasheet p.3 (Attention)"
+  - text: "Range is 2 cm to 4 m with a 15 degree measuring angle; closer or farther targets give no valid echo. The sketch returns NAN when no echo arrives within 30 ms (beyond the 4 m range), so a missing echo never trips the alarm."
+    source: "Elecfreaks HC-SR04 datasheet p.1 (Electric Parameter table); 30 ms timeout is our choice (4 m * 58 us/cm = 23.2 ms, plus margin)"
+  - text: "Many HC-SR04 clones exist; some differ in voltage range or behavior. Check your board's silkscreen and seller specs. (unverified)"
+    source: "(unverified)"
+datasheet:  # Elecfreaks datasheet hosted by SparkFun, 3 pages, fetched 2026-12-12
+  path: TODO
+  url: "https://cdn.sparkfun.com/datasheets/Sensors/Proximity/HCSR04.pdf"
+key_specs:  # pages refer to the Elecfreaks HC-SR04 datasheet (3 pages)
+  - {name: supply_voltage, value: 5, unit: V, page: 1}
+  - {name: supply_current, value: 15, unit: mA, page: 1}
+  - {name: range_min, value: 2, unit: cm, page: 1}
+  - {name: range_max, value: 4, unit: m, page: 1}
+  - {name: measuring_angle, value: 15, unit: deg, page: 1}
+  - {name: trigger_pulse_width, value: 10, unit: us, page: 1}
+  - {name: echo_us_per_cm, value: 58, unit: us/cm, page: 2}
+  - {name: min_measurement_cycle, value: 60, unit: ms, page: 2}
+firmware:  # 10 us Trig pulse (datasheet p.1-2), Echo high time via pulseIn(), cm = us / 58 (datasheet p.2); 30000 us timeout -> NAN
+  globals: |
+    float {OBJ}_distance_cm() {
+      digitalWrite({PIN_TRIG}, LOW);
+      delayMicroseconds(2);
+      digitalWrite({PIN_TRIG}, HIGH);
+      delayMicroseconds(10);
+      digitalWrite({PIN_TRIG}, LOW);
+      unsigned long us = pulseIn({PIN_ECHO}, HIGH, 30000UL);
+      if (us == 0) {
+        return NAN;
+      }
+      return us / 58.0;
+    }
+  setup: |
+    pinMode({PIN_TRIG}, OUTPUT);
+    digitalWrite({PIN_TRIG}, LOW);
+    pinMode({PIN_ECHO}, INPUT);
+  readings:
+    - {name: distance, label: Dist, expr: "{OBJ}_distance_cm()", unit: cm, decimals: 1, calibrate: "Place the target at the trigger distance and note the Dist reading on Serial; valid range is 2 cm to 4 m (Elecfreaks HC-SR04 datasheet p.1)"}

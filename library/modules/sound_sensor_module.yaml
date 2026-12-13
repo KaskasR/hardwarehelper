@@ -1,0 +1,33 @@
+id: sound_sensor_module
+name: Microphone sound sensor module (analog output, Keyestudio KS0035)
+category: sensor
+breakout:
+  name: "Keyestudio KS0035 Microphone Sound Sensor with Potentiometer"  # docs title "KS0035 Microphone Sound Sensor with Potentiometer"
+  buy_link: TODO  # not checked
+chip: TODO  # KS0035 docs and wiki name no microphone or amplifier part number
+lcsc: C_TODO  # C_TODO: generic module; vendor names no microphone or amplifier part, so there is no bare part to match. Checked 2026-12-12: Keyestudio KS0035 docs and wiki (no part number), DFRobot DFR0034 wiki (no part number)
+jlcpcb_class: TODO
+arduino_library: null  # read with analogRead(), no library
+interface: analog
+i2c_addresses: []
+logic_voltage: "Operating voltage 3.3V-5V (DC); operating current <10mA; output signal analog (Keyestudio KS0035 docs, section 2. Specification, https://docs.keyestudio.com/projects/KS0035/en/latest/docs/KS0035.html; same on https://wiki.keyestudio.com/KS0035_Microphone_Sound_Sensor_with_Potentiometer, Specification)"
+pinout:  # "Interface: 3PIN"; "The S pin is analog output" (KS0035 docs, sections 2 and 3). VCC/GND names are ours: the docs show them only in the connection-diagram image; silkscreen order not confirmed
+  - {pin: VCC, function: power}
+  - {pin: GND, function: ground}
+  - {pin: S, function: analog}
+gotchas:
+  - text: "The on-board potentiometer adjusts the signal gain; turn it if readings barely change with sound."
+    source: "Keyestudio KS0035 wiki, Introduction, https://wiki.keyestudio.com/KS0035_Microphone_Sound_Sensor_with_Potentiometer"
+  - text: "Louder sound gives a higher analog value."
+    source: "Keyestudio KS0035 docs, section 5. Test Result (\"The greater the sound, the greater the analog value is.\")"
+  - text: "Raw 0-1023 analogRead value, not dB; a single sample catches one instant of the sound, so set a threshold by watching readings in your own quiet and loud conditions. (unverified)"
+    source: "(unverified)"
+datasheet:  # no datasheet PDF; the vendor docs page holds the spec list
+  path: TODO
+  url: "https://docs.keyestudio.com/projects/KS0035/en/latest/docs/KS0035.html"
+key_specs:  # docs page has no page numbers; values are in logic_voltage with source
+  - {name: supply_voltage_range, value: TODO, unit: V, page: null}
+  - {name: supply_current_max, value: TODO, unit: mA, page: null}
+firmware:  # plain analogRead() as in the KS0035 docs, section 4. Sample Code (analogRead(A0), printed every 200 ms); uncalibrated (see gotchas)
+  readings:
+    - {name: sound, label: Sound, expr: "analogRead({PIN_S})", unit: raw, decimals: 0}
