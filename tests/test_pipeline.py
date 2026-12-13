@@ -1,3 +1,5 @@
+import shutil
+
 import pytest
 
 import pipeline
@@ -97,6 +99,27 @@ def test_builder_issue_reruns_only_builder():
     assert counts == {"questioner": 1, "builder": 2}
 
 
+@pytest.mark.skipif(shutil.which("arduino-cli") is None, reason="arduino-cli not installed")
+def test_default_pipeline_compiles_firmware():
+    state = pipeline.run("plant moisture alarm with a buzzer", project_id="test")
+    assert state.builder.firmware.compile_status == "ok", state.builder.firmware.compiler_output
+
+
+def test_compile_failure_sends_work_back_to_builder(monkeypatch):
+    calls = {"n": 0}
+
+    def failing_compile(fw):
+        calls["n"] += 1
+        return fw.model_copy(update={"compile_status": "failed", "compiler_output": "boom"})
+
+    monkeypatch.setattr(pipeline, "compile_firmware", failing_compile)
+    with pytest.raises(pipeline.PipelineFailed) as exc:
+        pipeline.run("temperature display with an OLED")
+    assert exc.value.stage == "builder"
+    assert calls["n"] == 1 + pipeline.MAX_RETRIES
+    assert any(i.check == "firmware_valid" for i in exc.value.issues)
+
+
 def test_pipeline_uses_llm_spec(monkeypatch):
     """With a (fake) LLM, the questioner stage's spec flows through the whole pipeline."""
     import json
@@ -136,7 +159,9 @@ def test_stop_after_and_resume_equal_full_run():
     assert partial.ideator.part_choices == [] and partial.builder.bom == []
     resumed = pipeline.resume(partial, start_at="ideator")
     full = pipeline.run("temperature display with an OLED", project_id="x")
-    assert resumed.model_dump(exclude={"reviewer"}) == full.model_dump(exclude={"reviewer"})
+    # compiler_output is log text (it can carry timestamped gRPC fork warnings); compare the rest.
+    skip = {"reviewer": True, "builder": {"firmware": {"compiler_output"}}}
+    assert resumed.model_dump(exclude=skip) == full.model_dump(exclude=skip)
     assert resumed.questioner == partial.questioner
 
 

@@ -104,3 +104,69 @@ def test_apply_lcsc_all_lookups_failing_leaves_output_unchanged(monkeypatch):
 
     assert apply_lcsc(updates, fetch=failing) == 0
     assert updates == before
+
+
+# ---------------------------------------------------------------- task handler failures
+
+
+def _run(coro):
+    """A private loop, not asyncio.run(): that clears the thread's loop, which later
+    Agent() constructions in this session still need."""
+    import asyncio
+
+    loop = asyncio.new_event_loop()
+    try:
+        return loop.run_until_complete(coro)
+    finally:
+        loop.close()
+
+
+def _task(state: ProjectState):
+    from shared import messages
+
+    return messages.make_task(state, "builder", [])
+
+
+def test_handle_task_safely_replies_with_the_build(monkeypatch):
+    import logging
+
+    from builder import agent
+    from shared import messages
+
+    monkeypatch.setattr(agent, "compile_firmware", lambda fw: fw)  # no arduino-cli
+    state = ProjectState(project_id="p1", prompt="x", fixture_id=FIXTURE_IDS[0])
+    reply = _run(agent.handle_task_safely(_task(state), logging.getLogger("t")))
+    assert (reply.project_id, reply.team) == ("p1", "builder")
+    updates = messages.decode_result(reply)
+    assert updates["bom"] and updates["wiring"] and updates["firmware"]
+
+
+def test_handle_task_safely_replies_with_no_updates_when_core_raises(monkeypatch, caplog):
+    """A crash must still answer, or the Concierge waits out its 240 s timeout."""
+    import logging
+
+    from builder import agent
+    from builder.firmware import FirmwareError
+    from shared import messages
+
+    def boom(state, feedback):
+        raise FirmwareError("SW13 (push_button): unresolved placeholder {PIN_SIG}.")
+
+    monkeypatch.setattr(agent.core, "run", boom)
+    state = ProjectState(project_id="p2", prompt="x")
+    with caplog.at_level(logging.ERROR):
+        reply = _run(agent.handle_task_safely(_task(state), logging.getLogger("t")))
+    assert (reply.project_id, reply.team) == ("p2", "builder")
+    assert messages.decode_result(reply) == {}
+    assert "p2 failed" in caplog.text and "FirmwareError" in caplog.text
+
+
+def test_handle_task_safely_survives_a_malformed_payload():
+    import logging
+
+    from builder import agent
+    from shared import messages
+
+    msg = messages.Task(project_id="p3", team="builder", payload="not json")
+    reply = _run(agent.handle_task_safely(msg, logging.getLogger("t")))
+    assert reply.project_id == "p3" and messages.decode_result(reply) == {}

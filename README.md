@@ -4,9 +4,9 @@
 ![tag:hackathon](https://img.shields.io/badge/hackathon-5F43F1)
 
 Describe a device in plain words on ASI:One, for example "temperature display with an
-OLED screen", and a team of Fetch.ai agents designs it for you. You get a parts list with
-LCSC part numbers and prices (breakout boards for prototyping, bare chips for a PCB),
-a pin-by-pin wiring table for an Arduino Uno, firmware that compiles, and ideas for what
+OLED screen", and a team of Fetch.ai agents designs it for you. You get a parts list
+(breakout boards for prototyping, bare chips for a PCB) with LCSC part numbers where
+verified and prices/stock via the LCSC Open API when a key is set, a pin-by-pin wiring table for an Arduino Uno, firmware that compiles, and ideas for what
 to add next. A Reviewer agent checks every handoff with plain code (no pin used twice,
 no duplicate I2C addresses, the sketch compiles) and sends mistakes back to the agent
 that made them.
@@ -72,9 +72,16 @@ All five agents do real work: the Questioner writes the spec with the ASI:One LL
 follow-up questions (as an interactive card) when a request is vague; the Ideator picks
 modules from the curated parts library; the Builder produces the BOM, wiring and Arduino
 Uno firmware and compiles it with arduino-cli; the Reviewer checks every handoff in plain
-code. Not done yet: live LCSC prices/stock (part numbers are filled where verified,
-`C_TODO` otherwise), and the parts library covers a limited set of modules (anything else
-is reported as "not covered").
+code, and on a Reviewer error the Builder retries (drops failing snippets, moves clashing
+pins). The Builder can wire I2C, SPI, UART and OneWire parts as well as analog/digital
+pins (no library module uses SPI or UART yet; the DS18B20 uses OneWire). The
+firmware alarm uses the spec's threshold (`Spec.threshold`) when there is one, otherwise
+the sketch runs in a calibration mode that prints readings.
+
+Limits: the LCSC price/stock lookup is built but needs `LCSC_API_KEY` and
+`LCSC_API_SECRET`; without them prices and stock show as unknown (part numbers are filled
+where verified, `C_TODO` otherwise). The parts library has 17 modules; anything else is
+reported as "not covered".
 
 ## Pre-existing code
 
