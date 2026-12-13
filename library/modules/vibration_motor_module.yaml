@@ -1,0 +1,41 @@
+id: vibration_motor_module
+name: Vibration motor module (DFRobot Gravity DFR0440)
+category: actuator
+ref_prefix: M
+breakout:
+  name: "DFRobot DFR0440 Gravity: Vibration Motor Module"
+  buy_link: TODO  # dfrobot.com product page URL not confirmed; wiki: https://wiki.dfrobot.com/Gravity__Vibration_Module_SKU__DFR0440
+chip: "8050"  # Q1 "8050" NPN driver transistor on the DFR0440 schematic V1.0 (https://dfimg.dfrobot.com/wiki/17591/DFR0440_vibration-motor-module_schematics_V1.0.pdf, page 1); the motor B1 is only marked "4.5*5 MM", no MPN
+lcsc: C_TODO  # C_TODO: schematic marks Q1 only as "8050" (no manufacturer, prefix or package), so no single listing can be matched; motor B1 has no MPN. Not searched on lcsc.com/jlcpcb.com, 2026-12-12
+jlcpcb_class: TODO
+arduino_library: null  # driven with digitalWrite(), no library
+interface: digital
+i2c_addresses: []
+logic_voltage: "5V operating voltage; control mode High-Low level/PWM signal (DFR0440 wiki, Specification section, https://wiki.dfrobot.com/Gravity__Vibration_Module_SKU__DFR0440)"
+pinout:  # DFR0440 wiki Pinout table: 1 Signal ("Control signal input"), 2 VCC, 3 GND (Gravity 3-pin PH2.0 connector P1 on the schematic)
+  - {pin: Signal, function: digital}
+  - {pin: VCC, function: power}
+  - {pin: GND, function: ground}
+gotchas:
+  - text: "Active-high: the Signal pin drives the base of an on-board 8050 NPN transistor (Q1, via R1 1K, with R2 10K pull-down to GND), which switches the motor's low side; so the Uno pin never carries motor current and HIGH turns the motor on. DFRobot's switch example uses digitalWrite(VibPin, HIGH) to turn it on."
+    source: "DFR0440 schematic V1.0 page 1, https://dfimg.dfrobot.com/wiki/17591/DFR0440_vibration-motor-module_schematics_V1.0.pdf; example code https://wiki.dfrobot.com/dfr0440/docs/19197"
+  - text: "The motor runs from the module's +5 pin through a 10 ohm series resistor (R3), with a 1N4148 flyback diode (D1) across the motor; power VCC from 5V."
+    source: "DFR0440 schematic V1.0 page 1, https://dfimg.dfrobot.com/wiki/17591/DFR0440_vibration-motor-module_schematics_V1.0.pdf"
+  - text: "Vibration strength can be varied with PWM (DFRobot's amplitude example uses analogWrite on D3 with values 160, 200, 255); this library entry only switches it on/off."
+    source: "DFR0440 amplitude example, https://wiki.dfrobot.com/dfr0440/docs/22847"
+  - text: "Motor current is not stated on the vendor pages; check the Uno 5V rail budget when running it alongside other loads. (unverified)"
+    source: "(unverified)"
+datasheet:  # no datasheet; wiki holds the spec list, pinout and schematic
+  path: TODO
+  url: "https://dfimg.dfrobot.com/wiki/17591/DFR0440_vibration-motor-module_schematics_V1.0.pdf"
+key_specs:  # vendor pages have no page numbers; cited facts are in logic_voltage/gotchas
+  - {name: supply_voltage, value: TODO, unit: V, page: null}
+  - {name: motor_current, value: TODO, unit: mA, page: null}
+firmware:  # plain digitalWrite(); active-high per DFR0440 schematic (NPN low-side driver) and wiki example docs/19197 (see gotchas)
+  setup: |
+    pinMode({PIN_SIGNAL}, OUTPUT);
+    digitalWrite({PIN_SIGNAL}, LOW);
+  alarm_on: |
+    digitalWrite({PIN_SIGNAL}, HIGH);
+  alarm_off: |
+    digitalWrite({PIN_SIGNAL}, LOW);

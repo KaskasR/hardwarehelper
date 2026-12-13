@@ -1,0 +1,48 @@
+id: ds18b20
+name: DS18B20 1-Wire temperature sensor board (DFRobot DFR0024)
+category: sensor
+breakout:
+  name: "DFRobot DFR0024 Gravity: DS18B20 Temperature Sensor (Arduino Compatible)"
+  buy_link: "https://www.dfrobot.com/product-164.html"
+chip: DS18B20  # DFRobot DFR0024 schematic v1.0 (2015-11-9), part U "DS18B20"
+lcsc: C9753  # DS18B20+ (Analog Devices Inc./Maxim Integrated, TO-92); https://jlcpcb.com/partdetail/C9753 and https://www.lcsc.com/product-detail/C9753.html (lcsc.com lists manufacturer "MAXIM"), checked 2026-12-12
+jlcpcb_class: extended  # https://jlcpcb.com/partdetail/C9753, checked 2026-12-12
+arduino_library:
+  name: DallasTemperature
+  version: "4.1.0"
+  depends: ["OneWire@2.3.8"]  # DallasTemperature.h line 22 includes OneWire.h; library.properties 4.1.0 declares no depends= line
+interface: onewire
+i2c_addresses: []
+logic_voltage: "board supply 3.3-5V (DFRobot DFR0024 product page and wiki); chip VDD 3.0-5.5V (DS18B20 datasheet REV 042208 p.19, DC Electrical Characteristics)"
+pinout:  # J1 per DFRobot DFR0024 schematic v1.0: J1-1 data (R1 4.7K to VCC), J1-2 VCC, J1-3 GND. Schematic names no data pin, so DQ is the chip's pin name (datasheet p.1); silkscreen labels and cable colors unverified
+  - {pin: DQ, function: onewire, role: data}
+  - {pin: VCC, function: power}
+  - {pin: GND, function: ground}
+gotchas:
+  - text: "This board has the 1-Wire pull-up on board (R1 4.7K from data to VCC), so no extra resistor is needed. A bare DS18B20 or a waterproof probe needs an external pull-up of about 5k (4.7k in the datasheet figures) from DQ to VDD, or the bus never idles high and no device is found."
+    source: "DFRobot DFR0024 schematic v1.0, https://dfimg.dfrobot.com/wiki/17381/DFR0024_ds18b20-temperature-sensor_schematics_v1.0.pdf; DS18B20 datasheet REV 042208 p.9 (\"requires an external pullup resistor of approximately 5kOhm\")"
+  - text: "getTempCByIndex() returns DEVICE_DISCONNECTED_C (-127) when no sensor answers at that index; treat -127 as a wiring/sensor failure, not a temperature."
+    source: "DallasTemperature 4.1.0 DallasTemperature.h line 33 (#define DEVICE_DISCONNECTED_C -127); DallasTemperature.cpp lines 324-330"
+  - text: "requestTemperatures() blocks until conversion finishes: up to 750 ms at the power-up default 12-bit resolution (93.75 ms at 9-bit). The library waits by default; setWaitForConversion(false) makes it return immediately."
+    source: "DS18B20 datasheet REV 042208 p.20 (tCONV) and p.8 (power-up default 12-bit); DallasTemperature 4.1.0 DallasTemperature.cpp lines 445-451 (millisToWaitForConversion) and 487-500 (requestTemperatures), DallasTemperature.h line 104"
+  - text: "The temperature register powers up at +85 C, so a steady 85.0 reading can mean a conversion never completed (e.g. a power problem) rather than a real temperature."
+    source: "DS18B20 datasheet REV 042208 p.4 (\"The power-on reset value of the temperature register is +85C\")"
+datasheet:  # Maxim DS18B20 datasheet REV 042208 (22 pages); printed page numbers (n of 22) match PDF pages. The current Analog Devices copy (https://www.analog.com/media/en/technical-documentation/data-sheets/DS18B20.pdf) did not download on 2026-12-12; this is the copy actually read
+  path: TODO
+  url: "https://cdn-shop.adafruit.com/datasheets/DS18B20.pdf"
+key_specs:
+  - {name: supply_voltage_range, value: "3.0-5.5", unit: V, page: 19}  # DC Electrical Characteristics, VDD local power +3.0 / +5.5
+  - {name: temperature_accuracy, value: "±0.5 (-10 to +85 degC); ±2 (-55 to +125 degC)", unit: degC, page: 19}  # Thermometer Error tERR
+  - {name: temperature_range, value: "-55 to +125", unit: degC, page: 1}
+  - {name: resolution, value: "9-12 bit (0.5, 0.25, 0.125, 0.0625 degC); 12-bit default", unit: null, page: 3}
+  - {name: conversion_time_12bit, value: 750, unit: ms, page: 20}  # tCONV max at 12-bit resolution
+  - {name: dq_pullup, value: "approximately 5k external pull-up required on DQ", unit: ohm, page: 9}
+firmware:  # API: DallasTemperature 4.1.0 DallasTemperature.h lines 74 (ctor), 80 (begin), 110 (requestTemperatures), 116 (getTempCByIndex); OneWire 2.3.8 OneWire.h line 73 (OneWire(uint8_t pin)). Reading is -127 on failure (see gotchas)
+  includes: [OneWire.h, DallasTemperature.h]
+  globals: |
+    OneWire {OBJ}_ow({PIN_DQ});
+    DallasTemperature {OBJ}_ds(&{OBJ}_ow);
+  setup: |
+    {OBJ}_ds.begin();
+  readings:
+    - {name: temperature, label: Temp, expr: "({OBJ}_ds.requestTemperatures(), {OBJ}_ds.getTempCByIndex(0))", unit: C, decimals: 1}

@@ -5,6 +5,8 @@
 Order: Concierge starts the project -> Questioner -> Ideator -> Builder. After each
 stage the Reviewer checks run. Any "error" issue sends work back to the team that owns
 it (and re-runs every later stage up to the current one), at most MAX_RETRIES times.
+The builder stage also compiles its firmware with arduino-cli (builder/compile.py), so
+a sketch that fails to compile is sent back to the Builder like any other error.
 Co-owned: changes here affect both owners.
 """
 
@@ -16,6 +18,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
 from builder import core as builder_core
+from builder.compile import compile_firmware
 from concierge import core as concierge_core
 from ideator import llm as ideator_llm
 from questioner import llm as questioner_llm
@@ -26,10 +29,19 @@ MAX_RETRIES = 2
 
 TeamFn = Callable[[ProjectState, list[Issue]], dict]
 
+
+def build_and_compile(state: ProjectState, feedback: list[Issue]) -> dict:
+    """Builder stage: core.run, then compile the firmware (not_run if arduino-cli is missing)."""
+    updates = builder_core.run(state, feedback)
+    if updates.get("firmware") is not None:
+        updates["firmware"] = compile_firmware(updates["firmware"])
+    return updates
+
+
 DEFAULT_TEAMS: tuple[tuple[str, TeamFn], ...] = (
     ("questioner", questioner_llm.run),
     ("ideator", ideator_llm.run),
-    ("builder", builder_core.run),
+    ("builder", build_and_compile),
 )
 
 
