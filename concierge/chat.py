@@ -12,6 +12,10 @@ Flow per sender:
                -> card Design it / text    re-run everything with request + answers,
                                            never ask a second time
   "start over" or 30 min idle -> forget the conversation
+
+Not a device request ("hello", "what can you do?"): nothing is designed. The Concierge asks
+what to build (text + the same card); the answers, or the user's own words, start a
+normal new request.
 """
 
 from __future__ import annotations
@@ -64,7 +68,12 @@ async def respond(
         conv = None
 
     if conv is None:
+        if not core.is_device_request(text):
+            return core.intake_reply(), core.intake_conversation(text, now)
         return await _start(text, now, runner)
+
+    if conv.kind == "intake":
+        return await _after_intake(conv, text, now, runner)
 
     card = core.read_card_reply(text, conv.questions)
     if card is not None:
@@ -78,6 +87,22 @@ async def respond(
 
     prompt = core.merge_answers(conv.prompt, conv.questions, answers)
     return await _design(runner.run(prompt)), None
+
+
+async def _after_intake(conv: core.Conversation, text: str, now: float, runner: Runner) -> Turn:
+    """Reply to the "what would you like to build?" questions."""
+    card = core.read_card_reply(text, conv.questions)
+    if card is not None:
+        kind, answers = card
+        if kind == "skip":
+            return core.Reply(text=core.INTAKE_SKIP_TEXT), None
+        prompt = core.intake_prompt(answers)
+        return await _start(prompt, now, runner) if prompt else (core.intake_reply(), conv)
+    if core.wants_skip(text):
+        return core.Reply(text=core.INTAKE_SKIP_TEXT), None
+    if not core.is_device_request(text):
+        return core.intake_reply(), conv.model_copy(update={"updated_at": now})
+    return await _start(text, now, runner)  # the user's own words are the request
 
 
 async def _start(prompt: str, now: float, runner: Runner) -> Turn:

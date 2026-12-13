@@ -110,6 +110,10 @@ Hard constraints:
 - But if the request does not say what the device should sense or do (its core purpose
   is vague, e.g. "something for my desk", "an alarm"), do NOT invent one. Ask 1-3 short,
   concrete questions in open_questions and keep the rest of the spec minimal.
+- If the message is not a device request at all (a greeting, small talk, a question
+  about something unrelated), do NOT design anything: leave inputs and outputs empty,
+  set the summary to "Not a device request yet", and ask what they want to build in
+  open_questions (what the device should do, what it should sense or react to).
 - Never more than 3 open questions. A clear request needs none.
 - Give each open question 2-4 short, distinct answer options (a few words each) that
   cover the most likely choices. The user can still type something else.

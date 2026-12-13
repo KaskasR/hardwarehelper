@@ -64,6 +64,8 @@ class Conversation(BaseModel):
     questions: list[str]
     state: dict[str, Any]  # ProjectState after the questioner stage, as JSON
     updated_at: float
+    # "intake": the message wasn't a device request, so we asked what to build (no state).
+    kind: str = "questions"
 
 
 def _normalized(text: str) -> str:
@@ -76,6 +78,116 @@ def wants_reset(text: str) -> bool:
 
 def wants_skip(text: str) -> bool:
     return _normalized(text) in _SKIP
+
+
+# ---------------------------------------------------------------- not a device request
+# Greetings and small talk ("hello", "thanks", "what can you do?") are not designed: the
+# Concierge asks what to build instead. Anything else goes to the Questioner, whose prompt
+# also asks for details when a message isn't a device request.
+
+_GREETING_WORDS = {
+    "hi", "hii", "hey", "heya", "hello", "helo", "hallo", "hola", "yo", "sup", "howdy",
+    "greetings", "gm", "morning", "afternoon", "evening", "good", "there", "all",
+    "thanks", "thank", "you", "thx", "ty", "cheers", "ok", "okay", "cool", "nice", "great",
+    "test", "testing", "ping", "agent", "bot", "friend", "please",
+}  # fmt: skip
+_SMALL_TALK = {
+    "help",
+    "start",
+    "how are you",
+    "how are you doing",
+    "whats up",
+    "what's up",
+    "who are you",
+    "what are you",
+    "what is this",
+    "what can you do",
+    "what do you do",
+    "how does this work",
+    "how do i use this",
+    "how do i use you",
+    "what can i ask",
+    "what can i build",
+    "what should i build",
+}
+
+INTAKE_INTRO = (
+    "Hi! I design small gadgets for an Arduino Uno: a parts list, a wiring table and "
+    "firmware that compiles. What would you like to build? Tell me in your own words "
+    "(e.g. 'temperature display with an OLED'), or pick below."
+)
+INTAKE_SKIP_TEXT = "No problem. " + HELP_TEXT
+INTAKE_QUESTIONS = [
+    "What should your device do?",
+    "What should it sense or react to?",
+]
+INTAKE_CHOICES = [
+    QuestionChoices(
+        question=INTAKE_QUESTIONS[0],
+        options=[
+            "Show readings on a display",
+            "Sound an alarm",
+            "Switch something on or off",
+            "Move something",
+        ],
+    ),
+    QuestionChoices(
+        question=INTAKE_QUESTIONS[1],
+        options=["Temperature or humidity", "Soil moisture", "Motion", "Distance"],
+    ),
+]
+
+
+def is_device_request(text: str) -> bool:
+    """False for greetings and small talk ("hello", "hey there!", "what can you do?")."""
+    norm = " ".join(_normalized(text).replace("'", "").split())
+    if not norm or norm in {t.replace("'", "") for t in _SMALL_TALK}:
+        return False
+    return not all(word in _GREETING_WORDS for word in norm.split())
+
+
+def intake_reply() -> Reply:
+    """Ask what to build, with the same card the Questioner's follow-ups use."""
+    lines = [INTAKE_INTRO, ""]
+    for i, q in enumerate(INTAKE_QUESTIONS, 1):
+        opts = INTAKE_CHOICES[i - 1].options
+        lines.append(f"{i}. {q} ({' / '.join(opts)})")
+    return Reply(
+        text="\n".join(lines),
+        card=card_metadata(question_card(INTAKE_QUESTIONS, INTAKE_CHOICES)),
+    )
+
+
+def intake_conversation(prompt: str, now: float) -> Conversation:
+    return Conversation(
+        prompt=prompt, questions=list(INTAKE_QUESTIONS), state={}, updated_at=now, kind="intake"
+    )
+
+
+def intake_prompt(answers: str) -> str:
+    """Card answers to the intake questions -> a device request for the Questioner.
+
+    "What should your device do? -> Sound an alarm; What should it sense...? -> Soil
+    moisture; Also: battery" becomes "Sound an alarm, sensing soil moisture (battery)".
+    """
+    values = {}
+    extra = []
+    for part in answers.split("; "):
+        question, sep, value = part.partition(" -> ")
+        if sep and question in INTAKE_QUESTIONS:
+            values[question] = value.strip()
+        elif part.startswith("Also: "):
+            extra.append(part[len("Also: ") :].strip())
+        elif part.strip():
+            extra.append(part.strip())
+    does = values.get(INTAKE_QUESTIONS[0], "")
+    senses = values.get(INTAKE_QUESTIONS[1], "")
+    prompt = does
+    if senses:
+        prompt = f"{prompt}, sensing {senses.lower()}" if prompt else f"Sense {senses.lower()}"
+    if extra:
+        prompt = f"{prompt} ({'; '.join(extra)})" if prompt else "; ".join(extra)
+    return prompt
 
 
 def is_expired(conv: Conversation, now: float) -> bool:
