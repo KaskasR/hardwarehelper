@@ -27,9 +27,20 @@ cd /srv/circuit-agent/src
 docker build -f deploy/Dockerfile -t circuit-agent .
 ```
 
-In the prod `.env`: `AGENT_ENV=prod`, a long random `<TEAM>_SEED` for each agent
-(`python -c "import secrets; print(secrets.token_hex(32))"`), and, once the agents have
-started once, each `<TEAM>_ADDRESS` (printed in the logs).
+In the prod `.env`:
+
+- `AGENT_ENV=prod`.
+- A long random `<TEAM>_SEED` for each agent
+  (`python -c "import secrets; print(secrets.token_hex(32))"`).
+- `CONCIERGE_MODE=agents`. The default is `local`, which runs every stage inside the
+  Concierge and leaves the four team containers idle.
+- `CONCIERGE_SEED` (or `CONCIERGE_ADDRESS`) must be visible to every agent. Team agents
+  accept Tasks only from the Concierge's address (`builder/allowlist.py`); with
+  `AGENT_ENV=prod` and neither variable set, they ignore all Tasks. Sharing one `.env`
+  across the five containers, as below, covers this.
+- `<TEAM>_ADDRESS` values are optional: each address is derived from that agent's
+  `<TEAM>_SEED` when all agents share this `.env`. Set them only if an agent runs
+  elsewhere.
 
 ## Run all five
 
@@ -44,13 +55,17 @@ docker ps --filter name=ca-
 docker logs -f ca-concierge
 ```
 
-`--network host` keeps the default ports 8001-8005 (override with `<TEAM>_PORT`).
+`--network host` keeps the default ports 8001-8005 (override with `<TEAM>_PORT`). It also
+means the team agents' ports 8002-8005 are reachable from outside the server, so firewall
+them (only the server itself needs to reach them).
 
 ## Register on Agentverse / connect to ASI:One
 
 1. `docker logs ca-concierge` and open the **Agent Inspector** link it prints.
-2. Click **Connect** and choose **Mailbox**. Only the Concierge uses a mailbox by default;
-   repeat for a team agent only if `AGENT_MAILBOX` or `<TEAM>_MAILBOX` is true.
+2. Click **Connect** and choose **Mailbox**. Only the Concierge uses a mailbox by default
+   (ASI:One must reach it); the team agents listen on local endpoints
+   (`http://AGENT_HOST:<port>/submit`, see `shared/config.py`). Repeat for a team agent
+   only if `AGENT_MAILBOX` or `<TEAM>_MAILBOX` is true.
 3. In Agentverse, confirm the Concierge shows the Agent Chat Protocol in its manifest
    (we include it with `publish_manifest=True`).
 4. Put each agent's address and Agentverse link in the root README table.
