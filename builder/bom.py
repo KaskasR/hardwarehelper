@@ -17,6 +17,14 @@ def _none_if_todo(value: str) -> str | None:
     return None if value == TODO else value
 
 
+def board_chip_label(board: Board) -> str:
+    """PCB-side chip of the board line. Its LCSC number is the bare microcontroller, not
+    the board, so say so: the prototype uses the board, bought separately."""
+    return (
+        f"{board.chip} (bare chip for a custom PCB; prototype: buy the {board.breakout.name} board)"
+    )
+
+
 def known_choices(part_choices: list[PartChoice], modules: dict[str, Module]) -> list[PartChoice]:
     """Choices whose module_id is in the library, in order. Unknown ids are skipped; the
     Reviewer flags them at the ideator handoff."""
@@ -48,7 +56,7 @@ def build_bom(
                 buy_link=_none_if_todo(board.breakout.buy_link),
             ),
             pcb=PcbPart(
-                chip=board.chip,
+                chip=board_chip_label(board),
                 lcsc=board.lcsc,
                 jlcpcb_class=_none_if_todo(board.jlcpcb_class),
             ),

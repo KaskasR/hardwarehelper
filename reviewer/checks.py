@@ -11,6 +11,7 @@ from collections import defaultdict
 from functools import cache
 from pathlib import Path
 
+from builder.firmware import pick_trigger
 from library.schema import Board, Module, load_all, load_board
 from shared.schemas import BomLine, Issue, PartChoice, ProjectState, WiringRow
 
@@ -45,8 +46,21 @@ def _is_board(line: BomLine) -> bool:
     return line.ref == BOARD_REF or line.role == BOARD_ROLE
 
 
-def _choice_for(line: BomLine, choices: list[PartChoice]) -> PartChoice | None:
-    """The part choice behind a BOM line, matched by role; None if absent or ambiguous."""
+def _choice_for(line: BomLine, state: ProjectState) -> PartChoice | None:
+    """The part choice behind a BOM line; None if it can't be told.
+
+    The Builder makes one BOM line per library part choice, in order (builder/bom.py), so
+    the n-th non-board line belongs to the n-th known choice when their roles agree. That
+    also works when two parts share a role (two LEDs). Otherwise: the one choice with the
+    line's role, if exactly one has it."""
+    choices = state.ideator.part_choices
+    modules = _modules()
+    lines = [b for b in state.builder.bom if not _is_board(b)]
+    known = [c for c in choices if c.module_id in modules]
+    if line in lines:
+        i = lines.index(line)
+        if i < len(known) and known[i].role == line.role:
+            return known[i]
     matches = [c for c in choices if c.role == line.role]
     return matches[0] if len(matches) == 1 else None
 
@@ -205,7 +219,10 @@ def firmware_valid(state: ProjectState) -> list[Issue]:
                 check="firmware_valid",
                 team="builder",
                 severity="warning",
-                message="Sketch was not compiled in this run.",
+                message=(
+                    "Sketch was not compiled in this run (needs arduino-cli: "
+                    "./scripts/arduino_setup.sh)."
+                ),
             )
         )
     # Sketch pins vs wiring: sketch_matches_wiring. Library pins: libraries_pinned.
@@ -252,7 +269,7 @@ def parts_powered(state: ProjectState) -> list[Issue]:
 def _spi_role(state: ProjectState, w: WiringRow) -> str:
     """mosi/miso/sck/cs of an spi wiring row: the library module pin's role, else the net."""
     line = next((b for b in state.builder.bom if b.ref == w.part_ref), None)
-    choice = _choice_for(line, state.ideator.part_choices) if line else None
+    choice = _choice_for(line, state) if line else None
     module = _modules().get(choice.module_id) if choice else None
     if module is not None:
         name = w.part_pin.strip().upper()
@@ -311,26 +328,81 @@ def module_pins_wired(state: ProjectState) -> list[Issue]:
     """
     modules = _modules()
     wired = {(w.part_ref, w.part_pin.strip().upper()) for w in state.builder.wiring}
+    used = {_norm_pin(w.board_pin) for w in state.builder.wiring}
     issues: list[Issue] = []
     for line in state.builder.bom:
-        choice = _choice_for(line, state.ideator.part_choices)
+        choice = _choice_for(line, state)
         module = modules.get(choice.module_id) if choice else None
         if module is None:
             continue
         for pin in module.pinout:
-            if (line.ref, pin.pin.strip().upper()) not in wired:
-                issues.append(
-                    Issue(
-                        check="module_pins_wired",
-                        team="builder",
-                        ref=line.ref,
-                        message=(
-                            f"{line.ref} ({module.id}) pin {pin.pin} ({pin.function}) "
-                            "has no wiring row."
-                        ),
-                    )
+            if (line.ref, pin.pin.strip().upper()) in wired:
+                continue
+            what = f"{line.ref} ({module.id}) {pin.pin} ({pin.function})"
+            if _out_of_pins(pin.function, used):
+                message = (
+                    f"Not enough free {BOARD.name} pins for {what}: the design needs more "
+                    f"{pin.function} pins than the board has. Use fewer parts."
                 )
+            else:
+                message = f"{line.ref} ({module.id}) pin {pin.pin} ({pin.function}) "
+                message += "has no wiring row."
+            issues.append(
+                Issue(check="module_pins_wired", team="builder", ref=line.ref, message=message)
+            )
     return issues
+
+
+def _out_of_pins(function: str, used: set[str]) -> bool:
+    """Whether every board pin that could carry `function` is already used."""
+    pins = BOARD.pins
+    free_digital = set(pins.digital) - set(pins.serial)
+    capable = {
+        "analog": set(pins.analog),
+        "pwm": set(pins.pwm),
+        "digital": free_digital,
+        "onewire": free_digital,
+        "uart": free_digital,
+        "spi": free_digital,
+    }.get(function)
+    return capable is not None and capable <= used
+
+
+def i2c_address_conflict(state: ProjectState) -> list[Issue]:
+    """Warn when two BOM parts end up on the same I2C address (e.g. two SHT31s at 0x44).
+
+    The address is the part choice's i2c_address, else the module's first cited one: the
+    same rule builder/firmware.py uses. parts_valid only sees addresses the Ideator set.
+    A warning: the Builder can't fix it (the address pins aren't in the library pinout),
+    and the rest of the design is still usable.
+    """
+    modules = _modules()
+    by_address: dict[str, list[str]] = defaultdict(list)
+    for line in state.builder.bom:
+        choice = _choice_for(line, state)
+        module = modules.get(choice.module_id) if choice else None
+        if module is None:
+            continue
+        address = choice.i2c_address or (
+            module.i2c_addresses[0].value if module.i2c_addresses else None
+        )
+        if address:
+            by_address[address.lower()].append(line.ref)
+    return [
+        Issue(
+            check="i2c_address_conflict",
+            team="ideator",
+            severity="warning",
+            ref=address,
+            message=(
+                f"{', '.join(refs)} share I2C address {address}, so only one of them "
+                "will answer. Use one of them, or set the other to a different address "
+                "(see its board's address pin)."
+            ),
+        )
+        for address, refs in sorted(by_address.items())
+        if len(refs) > 1
+    ]
 
 
 def libraries_pinned(state: ProjectState) -> list[Issue]:
@@ -485,45 +557,40 @@ def uncovered_items(state: ProjectState) -> list[Issue]:
 
 
 def threshold_missing(state: ProjectState) -> list[Issue]:
-    """Warn when a sensor drives an actuator but the spec has no usable alarm threshold.
+    """Warn when a sensor drives an actuator but the sketch will start in calibration mode.
 
-    Mirrors builder/firmware.py: the trigger is the reading named by spec.threshold.reading
-    (else the first sensor reading), and the threshold counts only if its unit matches.
-    Without one the Builder generates calibration mode, so this is a warning for the
-    Questioner (ask the user), never a retry.
+    Uses builder/firmware.py's own trigger rule (pick_trigger), so the warning always
+    matches the generated sketch: a 0/1 reading (PIR, button) needs no threshold, and a
+    threshold counts only if its unit matches the reading. A warning for the Questioner,
+    never a retry.
     """
     spec = state.questioner.spec
     modules = _modules()
     chosen = [modules[c.module_id] for c in state.ideator.part_choices if c.module_id in modules]
     fw = [m.firmware for m in chosen if m.firmware is not None]
-    readings = [r for f in fw for r in f.readings]
-    if not readings or not any(f.alarm_on or f.alarm_off for f in fw):
+    sensors = [(None, r) for f in fw for r in f.readings]
+    if not sensors or not any(f.alarm_on or f.alarm_off for f in fw):
         return []
-    threshold = spec.threshold if spec else None
-    if threshold is None:
-        trigger = readings[0]
-        problem = "no alarm threshold was given"
-    else:
-        named = [r for r in readings if threshold.reading in (None, r.name)]
-        trigger = named[0] if named else readings[0]
-        if not named:
-            problem = f"the threshold names a reading {threshold.reading!r} the design lacks"
-        elif threshold.unit.strip().lower() != trigger.unit.strip().lower():
-            problem = (
-                f"the threshold's unit ({threshold.unit}) isn't the reading's ({trigger.unit})"
-            )
-        else:
-            return []
+    trig = pick_trigger(sensors, spec.threshold if spec else None)
+    if trig.mode != "calibrate":
+        return []
+    reading = trig.reading
+    problem = (
+        f"the alarm level in the spec wasn't used ({trig.why})"
+        if trig.why
+        else "no alarm level was given"
+    )
     return [
         Issue(
             check="threshold_missing",
             team="questioner",
             severity="warning",
-            ref=trigger.name,
+            ref=reading.name,
             message=(
-                f"The alarm is driven by {trigger.label} ({trigger.unit}) but {problem}; the "
-                "sketch starts in calibration mode (alarm off) until the user sets THRESHOLD. "
-                f"Ask the user for the alarm level (in {trigger.unit} units)."
+                f"The alarm is driven by {reading.label} ({reading.unit}) but {problem}, so "
+                "the sketch starts in calibration mode. The alarm stays off until you set "
+                "THRESHOLD: open Serial Monitor at 9600 baud, note the readings in both "
+                "states, and set a value between them."
             ),
         )
     ]

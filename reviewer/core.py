@@ -28,6 +28,7 @@ CHECKS_AFTER: dict[str, tuple[Check, ...]] = {
         checks.parts_powered,
         checks.pins_capable,
         checks.module_pins_wired,
+        checks.i2c_address_conflict,
         checks.firmware_valid,
         checks.libraries_pinned,
         checks.logic_voltage_unverified,

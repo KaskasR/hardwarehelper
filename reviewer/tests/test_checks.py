@@ -656,3 +656,53 @@ def test_threshold_in_wrong_unit_warns():
 
 def test_threshold_not_needed_without_actuator():
     assert checks.threshold_missing(_full_state("temp_oled")) == []
+
+
+# ---- design sweep regressions
+
+
+def _library_state(module_ids, roles=None, threshold=None):
+    from shared.schemas import Spec
+
+    choices = [
+        PartChoice(role=(roles or module_ids)[i], module_id=m, name=m, reason="t", source="LLM")
+        for i, m in enumerate(module_ids)
+    ]
+    s = ProjectState(project_id="p", prompt="x")
+    spec = Spec(summary="x", power="USB", threshold=threshold, source="LLM")
+    s = apply_result(s, "questioner", {"spec": spec})
+    s = apply_result(s, "ideator", {"part_choices": choices})
+    return apply_result(s, "builder", builder_core.run(s, []))
+
+
+def test_on_off_trigger_needs_no_threshold():
+    assert checks.threshold_missing(_library_state(["pir_motion_sensor", "led"])) == []
+
+
+def test_threshold_missing_message_speaks_to_the_user():
+    issues = checks.threshold_missing(_plant_with_threshold(None))
+    assert "Serial Monitor at 9600 baud" in issues[0].message
+    assert "Ask the user" not in issues[0].message
+
+
+def test_i2c_address_conflict_from_default_addresses():
+    issues = checks.i2c_address_conflict(_library_state(["sht31", "sht31"]))
+    assert [(i.check, i.severity, i.ref) for i in issues] == [
+        ("i2c_address_conflict", "warning", "0x44")
+    ]
+    assert "U2, U3 share" in issues[0].message
+    assert checks.i2c_address_conflict(_library_state(["sht31", "ssd1306_oled"])) == []
+
+
+def test_same_role_parts_are_still_checked():
+    s = _library_state(["led", "led"], roles=["indicator", "indicator"])
+    wiring = [w for w in s.builder.wiring if not (w.part_ref == "D2" and w.signal == "digital")]
+    s = s.model_copy(update={"builder": s.builder.model_copy(update={"wiring": wiring})})
+    issues = checks.module_pins_wired(s)
+    assert [i.ref for i in issues] == ["D2"]
+
+
+def test_not_compiled_warning_says_how_to_compile():
+    issues = checks.firmware_valid(_library_state(["led"]))
+    assert [i.severity for i in issues] == ["warning"]
+    assert "./scripts/arduino_setup.sh" in issues[0].message
