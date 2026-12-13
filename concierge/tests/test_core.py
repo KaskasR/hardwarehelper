@@ -187,3 +187,42 @@ def test_renders_trigger_and_firmware_notes():
     text = core.render_package(state)
     assert "- Trigger: humidity above 70 %RH" in text
     assert "## Before you upload\n- Calibrate the sensor first." in text
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["hello", "Hello!!", "hey there", "good morning", "thank you", "who are you?", "help", ""],
+)
+def test_not_device_requests(text):
+    assert not core.is_device_request(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "temperature display with an OLED",
+        "hello, I want a plant moisture alarm",
+        "an alarm",
+        "hello world on an oled",
+        "motion-activated relay",
+    ],
+)
+def test_device_requests(text):
+    assert core.is_device_request(text)
+
+
+def test_intake_prompt():
+    q1, q2 = core.INTAKE_QUESTIONS
+    assert core.intake_prompt(f"{q1} -> Sound an alarm; {q2} -> Motion") == (
+        "Sound an alarm, sensing motion"
+    )
+    assert core.intake_prompt(f"{q2} -> Distance; Also: battery") == "Sense distance (battery)"
+    assert core.intake_prompt("Also: a night light") == "a night light"
+    assert core.intake_prompt("") == ""
+
+
+def test_old_stored_conversations_still_load():
+    conv = core.Conversation.model_validate(
+        {"prompt": "p", "questions": ["q"], "state": {}, "updated_at": 1.0}
+    )
+    assert conv.kind == "questions"

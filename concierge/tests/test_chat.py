@@ -201,3 +201,57 @@ def test_rejected_without_questions_is_still_an_error(monkeypatch):
     monkeypatch.setattr(pipeline, "run", lambda *a, **k: real_run(*a, **{"teams": teams, **k}))
     reply, conv = respond(None, "something for my desk", now=0)
     assert conv is None and reply.text.startswith("Sorry, the design did not pass review")
+
+
+# ------------------------------------------------------------ not a device request
+
+
+@pytest.mark.parametrize(
+    "text", ["hello", "Hi!", "hey there", "@agent1abc hello", "thanks", "What can you do?"]
+)
+def test_small_talk_asks_what_to_build_without_designing(rec, text):
+    reply, conv = respond(None, text, now=5)
+    assert reply.text.startswith(core.INTAKE_INTRO)
+    assert core.INTAKE_QUESTIONS[0] in reply.text and reply.card is not None
+    assert conv is not None and conv.kind == "intake" and conv.updated_at == 5
+    assert rec.questioner_prompts == [] and rec.ideator_calls == 0
+
+
+def test_intake_card_answers_start_a_design(rec):
+    _, conv = respond(None, "hello", now=0)
+    clicked = json.dumps(
+        {"q1": "Sound an alarm", "q2": "Soil moisture", "other": "", "action": core.CARD_SUBMIT}
+    )
+    reply, conv = respond(conv, clicked, now=10)
+    assert conv is None
+    assert rec.questioner_prompts == ["Sound an alarm, sensing soil moisture"]
+    assert reply.text.startswith("# Circuit design: Sound an alarm, sensing soil moisture")
+
+
+def test_intake_own_words_start_a_design(rec):
+    _, conv = respond(None, "hi", now=0)
+    reply, conv = respond(conv, "temperature display with an OLED", now=10)
+    assert conv is None and rec.questioner_prompts == ["temperature display with an OLED"]
+    assert reply.text.startswith("# Circuit design: temperature display with an OLED")
+
+
+def test_intake_answers_can_still_get_follow_up_questions(rec):
+    _, conv = respond(None, "hello", now=0)
+    reply, conv = respond(conv, "vague temperature display", now=10)
+    assert conv is not None and conv.kind == "questions" and QUESTION in reply.text
+
+
+def test_intake_more_small_talk_asks_again(rec):
+    _, conv = respond(None, "hello", now=0)
+    reply, conv2 = respond(conv, "thanks!", now=10)
+    assert reply.text.startswith(core.INTAKE_INTRO)
+    assert conv2 is not None and conv2.kind == "intake" and conv2.updated_at == 10
+    assert rec.questioner_prompts == []
+
+
+@pytest.mark.parametrize("text", ["skip", json.dumps({"q1": "", "action": core.CARD_SKIP})])
+def test_intake_skip_designs_nothing(rec, text):
+    _, conv = respond(None, "hello", now=0)
+    reply, conv = respond(conv, text, now=10)
+    assert reply.text == core.INTAKE_SKIP_TEXT and conv is None
+    assert rec.questioner_prompts == [] and rec.ideator_calls == 0
