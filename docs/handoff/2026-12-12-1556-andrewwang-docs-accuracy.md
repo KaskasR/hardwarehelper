@@ -6,7 +6,7 @@
   Open API when a key is set. Status rewritten: Builder retries on Reviewer errors;
   the Builder can wire I2C/SPI/UART/OneWire (no SPI/UART module in the library yet;
   DS18B20 is OneWire); the alarm uses `Spec.threshold`, else calibration mode; LCSC lookup
-  needs `LCSC_API_KEY`/`LCSC_API_SECRET`; the library has 11 modules.
+  needs `LCSC_API_KEY`/`LCSC_API_SECRET`; the library has 17 modules.
 - `docs/submission.md`: same price wording; the Concierge handles designs concurrently
   (`handle_messages_concurrently=True`), not one at a time; the humidity demo and the
   Questioner both note they need `ASI1_API_KEY`.

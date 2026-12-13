@@ -22,6 +22,12 @@ MODULE_IDS = [
     "photoresistor_module",
     "servo_sg90",
     "ds18b20",
+    "hc_sr04_ultrasonic",
+    "potentiometer_module",
+    "sound_sensor_module",
+    "water_level_sensor",
+    "vibration_motor_module",
+    "tilt_switch_module",
 ]
 MODULES = load_all()
 

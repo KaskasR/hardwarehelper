@@ -1,5 +1,7 @@
 # Deploy: all five agents on one always-on Linux server
 
+Step-by-step version: [CHECKLIST.md](CHECKLIST.md).
+
 All agents run on one server so the Concierge is always reachable from ASI:One and
 the agent addresses never change. Each agent is its own process (own port, own seed).
 
@@ -60,9 +62,10 @@ them (only the server itself needs to reach them).
 ## Register on Agentverse / connect to ASI:One
 
 1. `docker logs ca-concierge` and open the **Agent Inspector** link it prints.
-2. Click **Connect** and choose **Mailbox**. This is for the Concierge only: by default
-   only it uses an Agentverse mailbox (ASI:One must reach it). The team agents listen on
-   local endpoints (`http://AGENT_HOST:<port>/submit`, see `shared/config.py`).
+2. Click **Connect** and choose **Mailbox**. Only the Concierge uses a mailbox by default
+   (ASI:One must reach it); the team agents listen on local endpoints
+   (`http://AGENT_HOST:<port>/submit`, see `shared/config.py`). Repeat for a team agent
+   only if `AGENT_MAILBOX` or `<TEAM>_MAILBOX` is true.
 3. In Agentverse, confirm the Concierge shows the Agent Chat Protocol in its manifest
    (we include it with `publish_manifest=True`).
 4. Put each agent's address and Agentverse link in the root README table.

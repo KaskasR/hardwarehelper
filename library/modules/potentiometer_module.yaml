@@ -1,0 +1,36 @@
+id: potentiometer_module
+name: Rotary potentiometer knob module (analog output, Seeed Grove - Rotary Angle Sensor)
+category: input
+breakout:
+  name: "Seeed Studio Grove - Rotary Angle Sensor"
+  buy_link: "https://www.seeedstudio.com/Grove-Rotary-Angle-Sensor.html"  # store link from the Grove - Rotary Angle Sensor wiki, https://wiki.seeedstudio.com/Grove-Rotary_Angle_Sensor/
+chip: TODO  # wiki names no potentiometer part, only "The resistance value is 10k ohms" (intro); the schematic is only in the Eagle/PDF zip (https://files.seeedstudio.com/wiki/Grove-Rotary_Angle_Sensor/res/Grove%20-%20Rotary%20Angle%20Sensor%20v1.2.zip), not checked
+lcsc: C_TODO  # C_TODO: no MPN for the potentiometer on the Grove - Rotary Angle Sensor wiki (checked 2026-12-12); schematic zip not opened
+jlcpcb_class: TODO
+arduino_library: null  # read with analogRead(), no library
+interface: analog
+i2c_addresses: []
+logic_voltage: "Voltage 4.75-5.25 VDC (typical 5.0); analog output between 0 and Vcc on SIG (Seeed Grove - Rotary Angle Sensor wiki, Specification table and Features, https://wiki.seeedstudio.com/Grove-Rotary_Angle_Sensor/)"
+pinout:  # Grove connector order SIG, NC, VCC, GND (wiki GrovePi example comment "# SIG,NC,VCC,GND"; Arduino table: yellow -> A0, white NC, red -> 5V, black -> GND). NC is not connected and is left out so the Builder does not wire it.
+  - {pin: SIG, function: analog}
+  - {pin: VCC, function: power}
+  - {pin: GND, function: ground}
+gotchas:
+  - text: "Raw 0-1023 analogRead value across the knob's 300 degree travel (linear); it is a position, not a calibrated angle unless you scale it yourself."
+    source: "Seeed Grove - Rotary Angle Sensor wiki ('The angular range is 300 degrees with a linear change in value'; Arduino example uses analogRead and FULL_ANGLE 300), https://wiki.seeedstudio.com/Grove-Rotary_Angle_Sensor/"
+  - text: "The reading jitters slightly even when the knob is untouched; compare against a band or average a few reads rather than testing for an exact value."
+    source: "Seeed Grove - Rotary Angle Sensor wiki, TI LaunchPad example ('varies slightly from run to run even you don't touch it'), https://wiki.seeedstudio.com/Grove-Rotary_Angle_Sensor/"
+  - text: "The Grove cable's white wire (NC) is not connected; leave it unwired."
+    source: "Seeed Grove - Rotary Angle Sensor wiki, Arduino wiring table (white -> NC), https://wiki.seeedstudio.com/Grove-Rotary_Angle_Sensor/"
+  - text: "Which turning direction raises the reading is not stated on the wiki; check by turning the knob. (unverified)"
+    source: "(unverified)"
+datasheet:  # no datasheet PDF; the wiki holds the spec table and links the schematic source zip
+  path: TODO
+  url: "https://wiki.seeedstudio.com/Grove-Rotary_Angle_Sensor/"
+key_specs:  # wiki has no page numbers; 5.0 V typ, 300 deg travel and 10k ohm are cited from the wiki in logic_voltage/gotchas/breakout
+  - {name: supply_voltage_range, value: TODO, unit: V, page: null}
+  - {name: rotary_angle_max, value: TODO, unit: deg, page: null}
+  - {name: resistance, value: TODO, unit: ohm, page: null}
+firmware:  # plain analogRead(), 10-bit raw value, as in the wiki Arduino example (analogRead(ROTARY_ANGLE_SENSOR))
+  readings:
+    - {name: knob, label: Knob, expr: "analogRead({PIN_SIG})", unit: raw, decimals: 0}

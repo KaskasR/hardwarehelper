@@ -80,7 +80,7 @@ the sketch runs in a calibration mode that prints readings.
 
 Limits: the LCSC price/stock lookup is built but needs `LCSC_API_KEY` and
 `LCSC_API_SECRET`; without them prices and stock show as unknown (part numbers are filled
-where verified, `C_TODO` otherwise). The parts library has 11 modules; anything else is
+where verified, `C_TODO` otherwise). The parts library has 17 modules; anything else is
 reported as "not covered".
 
 ## Pre-existing code
