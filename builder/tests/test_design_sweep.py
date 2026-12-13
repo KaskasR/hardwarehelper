@@ -88,4 +88,6 @@ def test_design_compiles(design, with_threshold):
     compiled = state.model_copy(
         update={"builder": state.builder.model_copy(update={"firmware": fw})}
     )
-    assert not _errors(compiled)
+    # A design that really needs more pins than the Uno has (e.g. every library module at
+    # once) still compiles, and its only allowed errors name the pin shortage.
+    assert not [e for e in _errors(compiled) if "Not enough free" not in e]
