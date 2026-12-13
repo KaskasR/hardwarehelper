@@ -9,6 +9,7 @@ Tasks from anyone but the Concierge are ignored (builder/allowlist.py).
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Any
 
 from uagents import Agent, Context
@@ -60,16 +61,31 @@ def build_agent(policy: SenderPolicy | None = None) -> Agent:
         if not policy.accepts(sender):
             ctx.logger.warning(policy.rejection_message(sender))
             return
-        state, feedback = messages.decode_task(msg)
-        ctx.logger.info(f"task for project {state.project_id} ({len(feedback)} feedback issues)")
-        updates = core.run(state, feedback)
-        updates["firmware"] = await asyncio.to_thread(compile_firmware, updates["firmware"])
-        ctx.logger.info(f"compile status: {updates['firmware'].compile_status}")
-        priced = await asyncio.to_thread(apply_lcsc, updates)
-        ctx.logger.info(f"lcsc: {priced}/{len(updates['bom'])} lines priced")
-        await ctx.send(sender, messages.make_result(state.project_id, core.TEAM, updates))
+        await ctx.send(sender, await handle_task_safely(msg, ctx.logger))
 
     return agent
+
+
+async def handle_task_safely(msg: messages.Task, log: logging.Logger) -> messages.Result:
+    """Do one Task and build the Result. Never raises.
+
+    If anything fails (bad payload, core.run raising, e.g. FirmwareError when the Uno
+    runs out of pins), log it and reply with no updates. The Concierge then hears back
+    at once and the Reviewer rejects the empty build, instead of the Concierge waiting
+    out its 240 s timeout and telling the user the Builder is down.
+    """
+    try:
+        state, feedback = messages.decode_task(msg)
+        log.info(f"task for project {state.project_id} ({len(feedback)} feedback issues)")
+        updates = core.run(state, feedback)
+        updates["firmware"] = await asyncio.to_thread(compile_firmware, updates["firmware"])
+        log.info(f"compile status: {updates['firmware'].compile_status}")
+        priced = await asyncio.to_thread(apply_lcsc, updates)
+        log.info(f"lcsc: {priced}/{len(updates['bom'])} lines priced")
+    except Exception:  # noqa: BLE001 (any failure must still produce a reply)
+        log.exception(f"task for project {msg.project_id} failed; replying with no updates")
+        updates = {}
+    return messages.make_result(msg.project_id, core.TEAM, updates)
 
 
 if __name__ == "__main__":
