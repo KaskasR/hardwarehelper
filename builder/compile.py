@@ -16,6 +16,9 @@ from shared.schemas import Firmware
 
 DEFAULT_FQBN = "arduino:avr:uno"
 MAX_OUTPUT_CHARS = 4000
+# Below the Concierge's 240 s wait for the Builder (concierge/remote.py TIMEOUTS), so a slow
+# compile comes back as "failed" instead of the whole Builder call timing out.
+COMPILE_TIMEOUT_S = 200
 
 
 def _safe_sketch_name(name: str) -> str:
@@ -35,7 +38,7 @@ def compile_firmware(
     *,
     fqbn: str = DEFAULT_FQBN,
     cli: str = "arduino-cli",
-    timeout: float = 300,
+    timeout: float = COMPILE_TIMEOUT_S,
 ) -> Firmware:
     """Return a copy of `fw` with compile_status and compiler_output filled in.
 

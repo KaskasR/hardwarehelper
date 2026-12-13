@@ -45,7 +45,8 @@ def test_board_line_comes_first():
     b = bom[0]
     assert b.ref == "U1" and b.role == "microcontroller board" and b.qty == 1
     assert b.prototype.breakout_name == board.breakout.name
-    assert b.pcb.chip == board.chip and b.pcb.lcsc == board.lcsc
+    assert b.pcb.chip.startswith(board.chip) and b.pcb.lcsc == board.lcsc
+    assert "custom PCB" in b.pcb.chip and board.breakout.name in b.pcb.chip
     assert b.prototype.buy_link == _none_if_todo(board.breakout.buy_link)
     assert b.pcb.jlcpcb_class == _none_if_todo(board.jlcpcb_class)
 

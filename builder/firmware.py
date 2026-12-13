@@ -7,9 +7,11 @@ FirmwareSnippet, documented in library/README.md). This module stitches them tog
 includes (deduped), one pin constant per wired signal pin (digital/analog/pwm/onewire/uart
 and SPI cs; see _gets_constant), globals, setup(), and a loop() that reads every sensor,
 prints to Serial, draws on any display and, if there is an actuator, drives it from the
-spec's threshold (Spec.threshold). With no usable threshold the sketch runs in calibration
+spec's threshold (Spec.threshold) or, without a usable one, from an on/off (digitalRead)
+reading such as a PIR or button (on while HIGH). Otherwise the sketch runs in calibration
 mode instead of using a made-up number: the alarm stays off, readings go to Serial, and
-the user sets THRESHOLD by hand (said in Firmware.notes).
+the user sets THRESHOLD by hand (said in Firmware.notes). analogRead/digitalRead readings
+are `int` (printed with DEC, never NAN); everything else is `float`.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ from __future__ import annotations
 import math
 import re
 import textwrap
+from typing import Any, NamedTuple
 
 from builder.bom import BOARD_REF, known_choices
 from library.schema import Module, Reading
@@ -98,6 +101,15 @@ class _Part:
             for w in wiring
             if w.part_ref == line.ref and _gets_constant(module, w)
         ]
+        wired = {w.part_pin for _, _, w in self.pins}
+        # Signal pins the wiring left out (the Uno ran out of pins): no constant, so the
+        # snippet can't be used; generate_firmware leaves a TODO for this part instead.
+        self.unwired = [
+            pin.pin
+            for pin in module.pinout
+            if (pin.function in PIN_SIGNALS or (pin.function == "spi" and pin.role == "cs"))
+            and pin.pin not in wired
+        ]
         self.values = {"REF": self.ref, "OBJ": self.obj}
         for const, _, w in self.pins:
             self.values[f"PIN_{pin_key(w.part_pin)}"] = const
@@ -147,33 +159,102 @@ def _number(value: float) -> str:
     return text if any(c in text for c in ".e") else f"{text}.0"
 
 
-def _trigger(
-    sensors: list[tuple[_Part, Reading]], threshold: Threshold | None
-) -> tuple[tuple[_Part, Reading], Threshold | None, str | None]:
-    """Pick the reading that drives the actuators and decide if `threshold` can be used.
+def is_binary(reading: Reading) -> bool:
+    """A 0/1 reading (digitalRead): it drives an alarm by itself, no threshold needed."""
+    return reading.expr.strip().startswith("digitalRead(")
 
-    Returns (trigger reading, usable threshold or None, why it wasn't usable or None)."""
+
+def is_integer(reading: Reading) -> bool:
+    """analogRead/digitalRead return int: never NAN, printed without decimals."""
+    return reading.expr.strip().startswith(("analogRead(", "digitalRead("))
+
+
+def _ctype(reading: Reading) -> str:
+    return "int" if is_integer(reading) else "float"
+
+
+def _print_format(reading: Reading) -> str:
+    """Second argument of print(): DEC for ints (print(int, 0) would print a raw byte)."""
+    return "DEC" if is_integer(reading) else str(reading.decimals)
+
+
+def _unit_matches(threshold: Threshold, reading: Reading) -> bool:
+    return threshold.unit.strip().lower() == reading.unit.strip().lower()
+
+
+class Trigger(NamedTuple):
+    """How the actuators are driven: mode "threshold" (spec value), "binary" (a 0/1
+    reading, on while 1) or "calibrate" (no usable threshold, alarm off until set)."""
+
+    part: Any  # _Part here; the Reviewer passes its own objects
+    reading: Reading
+    mode: str
+    threshold: Threshold | None
+    why: str | None  # why the spec's threshold wasn't used, if one was given
+
+
+def pick_trigger(sensors: list[tuple[Any, Reading]], threshold: Threshold | None) -> Trigger:
+    """Pick the reading that drives the actuators (reviewer/checks.py threshold_missing
+    calls this too, so its warning always matches the sketch):
+
+    1. spec.threshold names a reading: that one (a 0/1 reading needs no number).
+    2. spec.threshold without a name: the first reading in the threshold's unit.
+    3. A usable threshold (unit matches, finite value) -> "threshold" mode.
+    4. Otherwise the first 0/1 (digitalRead) reading, if any -> "binary" mode.
+    5. Otherwise "calibrate" on the first reading (or the named one)."""
+    binary = [(p, r) for p, r in sensors if is_binary(r)]
     first = sensors[0]
-    if threshold is None:
-        return first, None, None
-    trigger = first
-    if threshold.reading is not None:
-        named = [(p, r) for p, r in sensors if r.name == threshold.reading]
-        if not named:
-            names = ", ".join(r.name for _, r in sensors)
-            why = f"the design has no reading named {threshold.reading!r} (it has: {names})"
-            return first, None, why
-        trigger = named[0]
-    reading = trigger[1]
-    if threshold.unit.strip().lower() != reading.unit.strip().lower():
-        why = (
-            f"its unit ({threshold.unit}) doesn't match what the sketch measures for "
-            f"{reading.label} ({reading.unit})"
+    why = None
+    if threshold is not None:
+        if threshold.reading is not None:
+            named = [(p, r) for p, r in sensors if r.name == threshold.reading]
+            if not named:
+                names = ", ".join(r.name for _, r in sensors)
+                why = f"the design has no reading named {threshold.reading!r} (it has: {names})"
+            elif is_binary(named[0][1]):
+                return Trigger(*named[0], "binary", None, None)
+            else:
+                first = named[0]
+        else:
+            in_unit = [
+                (p, r) for p, r in sensors if not is_binary(r) and _unit_matches(threshold, r)
+            ]
+            if in_unit:
+                first = in_unit[0]
+            elif not binary:
+                first = next(((p, r) for p, r in sensors if not is_binary(r)), first)
+        if why is None:
+            reading = first[1]
+            if is_binary(reading) or not _unit_matches(threshold, reading):
+                why = (
+                    f"its unit ({threshold.unit}) doesn't match what the sketch measures for "
+                    f"{reading.label} ({reading.unit or 'on/off'})"
+                )
+            elif not math.isfinite(threshold.value):
+                why = "its value is not a finite number"
+            else:
+                return Trigger(*first, "threshold", threshold, None)
+    if binary:
+        return Trigger(*binary[0], "binary", None, why)
+    return Trigger(*first, "calibrate", None, why)
+
+
+def _reindent(lines: list[str], level: int) -> list[str]:
+    """Indent code lines by brace depth, starting at `level` (for stitched-together
+    display snippets whose `if (...) {` opens in show_begin and closes in show_end)."""
+    out: list[str] = []
+    depth = 0
+    for line in lines:
+        code = line.strip()
+        if not code:
+            continue
+        if code.startswith("}"):
+            depth = max(depth - 1, 0)
+        out.append(_INDENT * (level + depth) + code)
+        depth = max(
+            depth + code.count("{") - code.count("}") + (1 if code.startswith("}") else 0), 0
         )
-        return trigger, None, why
-    if not math.isfinite(threshold.value):
-        return trigger, None, "its value is not a finite number"
-    return trigger, threshold, None
+    return out
 
 
 def generate_firmware(
@@ -189,7 +270,7 @@ def generate_firmware(
     `threshold` (Spec.threshold) sets when the actuators turn on; without a usable one the
     sketch is generated in calibration mode (no number invented) and says so in `notes`."""
     parts = _design_parts(bom, wiring, part_choices, modules)
-    snip = [(p, p.module.firmware) for p in parts]
+    snip = [(p, None if p.unwired else p.module.firmware) for p in parts]
     with_fw = [(p, s) for p, s in snip if s is not None]
     sensors = [(p, r) for p, s in with_fw for r in s.readings]
     displays = [(p, s) for p, s in with_fw if s.show]
@@ -202,7 +283,11 @@ def generate_firmware(
     ]
     out += [f"//   {p.ref}: {p.module.name} [{p.module.id}] ({p.choice.role})" for p in parts]
     for p, s in snip:
-        if s is None:
+        if p.unwired and p.module.firmware is not None:
+            pins = ", ".join(p.unwired)
+            out.append(f"// TODO: {p.ref} ({p.module.id}) pin(s) {pins} not wired: the Uno has")
+            out.append("//   no free pin left for them, so this part has no code here.")
+        elif s is None:
             out.append(f"// TODO: no firmware snippet for {p.module.id} ({p.ref}); add one in")
             out.append(f"//   library/modules/{p.module.id}.yaml to drive it from this sketch.")
     out.append("")
@@ -232,55 +317,70 @@ def generate_firmware(
     if dupes:
         raise FirmwareError(f"Duplicate reading variables: {', '.join(dupes)}.")
 
-    calibrating = False
-    above = True
+    trig: Trigger | None = None
     if actuators and sensors:
-        (trig_p, trig_r), use, why = _trigger(sensors, threshold)
+        trig = pick_trigger(sensors, threshold)
         act_refs = ", ".join(p.ref for p, _ in actuators)
-        if use is not None:
-            above = use.direction == "above"
-            word = "above" if above else "below"
+        plural = len(actuators) > 1
+        turn, stay = ("turn", "stay") if plural else ("turns", "stays")
+        label = f"{trig.reading.label} ({trig.part.ref})"
+        if trig.mode == "threshold":
+            use = trig.threshold
+            word = "above" if use.direction == "above" else "below"
             out += [
-                f"// Alarm threshold from the spec: {act_refs} on while {trig_r.label} "
-                f"({trig_p.ref}) is {word} {_number(use.value)} {trig_r.unit}.",
+                f"// Alarm threshold from the spec: {act_refs} on while {label} is {word} "
+                f"{_number(use.value)} {trig.reading.unit}.",
                 f"const float THRESHOLD = {_number(use.value)};",
                 "",
             ]
             notes.append(
-                f"Alarm: {act_refs} turns on while {trig_r.label} ({trig_p.ref}) is {word} "
-                f"{_number(use.value)} {trig_r.unit} (threshold from your spec)."
+                f"Alarm: {act_refs} {turn} on while {label} is {word} "
+                f"{_number(use.value)} {trig.reading.unit} (threshold from your spec)."
+            )
+        elif trig.mode == "binary":
+            out += [f"// Alarm: {act_refs} on while {label} reads 1 (HIGH).", ""]
+            unused = f" The threshold in your spec wasn't used: {trig.why}." if trig.why else ""
+            notes.append(
+                f"Alarm: {act_refs} {turn} on while {label} reads 1 (HIGH); an on/off "
+                f"signal needs no threshold.{unused}"
             )
         else:
-            calibrating = True
             reason = (
-                f"The threshold in the spec wasn't used: {why}."
-                if why
-                else "No alarm threshold was given."
+                f"The threshold in your spec wasn't used: {trig.why}."
+                if trig.why
+                else "No alarm level was given."
             )
             out += [
                 "// CALIBRATION MODE: no usable alarm threshold, so none is made up here.",
-                f"// The alarm ({act_refs}) stays off; {trig_r.label} ({trig_p.ref}) is printed",
+                f"// The alarm ({act_refs}) stays off; {label} is printed",
                 "// over Serial (Serial Monitor, 9600 baud).",
             ]
-            if trig_r.calibrate:
-                out += [f"// {line}" for line in _wrap(trig_r.calibrate)]
+            if trig.reading.calibrate:
+                out += [f"// {line}" for line in _wrap(trig.reading.calibrate)]
             out += [
                 "// Then uncomment the next line with your value and upload again. The alarm",
-                f"// turns on while {trig_r.label} is above THRESHOLD (flip > to < in loop()",
+                f"// turns on while {trig.reading.label} is above THRESHOLD (flip > to < in loop()",
                 "// if you need below).",
                 "// #define THRESHOLD <your value>",
                 "",
             ]
-            how = f" {trig_r.calibrate}" if trig_r.calibrate else ""
+            how = (
+                f" {trig.reading.calibrate}"
+                if trig.reading.calibrate
+                else " Note the readings in both states and pick a value between them."
+            )
             notes.append(
-                f"Calibrate first: {reason} The sketch starts in calibration mode: "
-                f"{act_refs} stays off and {trig_r.label} ({trig_p.ref}) is printed over "
-                f"Serial at 9600 baud.{how} Then set THRESHOLD near the top of the sketch "
-                f"(uncomment `#define THRESHOLD`) and upload again."
+                f"Calibrate first: {reason} The alarm ({act_refs}) {stay} off until you set "
+                f"THRESHOLD: open Serial Monitor at 9600 baud and watch {label}.{how} Then "
+                "uncomment `#define THRESHOLD` near the top of the sketch, put your value "
+                "there and upload again."
             )
     elif actuators:
         out += ["// TODO: no sensor reading to trigger the actuator(s); they stay off.", ""]
-        notes.append("No sensor reading drives the actuators, so they stay off.")
+        notes.append(
+            "Nothing in this design measures anything, so the alarm parts stay off. Add a "
+            "sensor to switch them."
+        )
     elif threshold is not None:
         notes.append("The spec's threshold wasn't used: the design has no actuator to drive.")
 
@@ -291,7 +391,7 @@ def generate_firmware(
         out.append("")
 
     out += ["void setup() {", f"{_INDENT}Serial.begin(9600);"]
-    if calibrating:
+    if trig is not None and trig.mode == "calibrate":
         out += [
             "#ifndef THRESHOLD",
             f'{_INDENT}Serial.println(F("Calibration mode: no THRESHOLD set, alarm off."));',
@@ -304,12 +404,13 @@ def generate_firmware(
     out += ["}", "", "void loop() {"]
 
     for p, r in sensors:
-        out.append(f"{_INDENT}float {p.var(r)} = {p.fill(r.expr)};")
+        out.append(f"{_INDENT}{_ctype(r)} {p.var(r)} = {p.fill(r.expr)};")
     for i, (p, r) in enumerate(sensors):
         sep = "" if i == 0 else "  "
         out.append(f'{_INDENT}Serial.print(F("{sep}{_c_string(r.label)}="));')
-        out.append(f"{_INDENT}Serial.print({p.var(r)}, {r.decimals});")
-        out.append(f'{_INDENT}Serial.print(F(" {_c_string(r.unit)}"));')
+        out.append(f"{_INDENT}Serial.print({p.var(r)}, {_print_format(r)});")
+        if r.unit:
+            out.append(f'{_INDENT}Serial.print(F(" {_c_string(r.unit)}"));')
     if sensors:
         out.append(f"{_INDENT}Serial.println();")
     else:
@@ -317,29 +418,35 @@ def generate_firmware(
 
     for dp, ds in displays:
         out.append(f"{_INDENT}// {dp.ref}: show readings")
-        out += _indent(dp.fill(ds.show_begin))
+        block = dp.fill(ds.show_begin).splitlines()
         for sp, r in sensors:
-            out += _indent(
-                dp.fill(
-                    ds.show,
-                    {
-                        "LABEL": _c_string(r.label),
-                        "VALUE": sp.var(r),
-                        "UNIT": _c_string(r.unit),
-                        "DECIMALS": str(r.decimals),
-                    },
-                )
-            )
-        out += _indent(dp.fill(ds.show_end))
+            block += dp.fill(
+                ds.show,
+                {
+                    "LABEL": _c_string(r.label),
+                    "VALUE": sp.var(r),
+                    "UNIT": _c_string(r.unit),
+                    "DECIMALS": _print_format(r),
+                },
+            ).splitlines()
+        block += dp.fill(ds.show_end).splitlines()
+        out += _reindent(block, 1)
 
-    if actuators and sensors:
-        (trig_p, trig_r), _, _ = _trigger(sensors, threshold)
-        op, word = (">", "above") if above else ("<", "below")
-        if calibrating:
-            out.append("#ifdef THRESHOLD")
-        out.append(f"{_INDENT}// Alarm while {trig_r.label} is {word} THRESHOLD.")
-        out.append(f"{_INDENT}// NAN (sensor error) never alarms.")
-        out.append(f"{_INDENT}if ({trig_p.var(trig_r)} {op} THRESHOLD) {{")
+    if trig is not None:
+        var = trig.part.var(trig.reading)
+        calibrating = trig.mode == "calibrate"
+        if trig.mode == "binary":
+            out.append(f"{_INDENT}// Alarm while {trig.reading.label} reads 1 (HIGH).")
+            out.append(f"{_INDENT}if ({var} == HIGH) {{")
+        else:
+            above = trig.threshold is None or trig.threshold.direction == "above"
+            op, word = (">", "above") if above else ("<", "below")
+            if calibrating:
+                out.append("#ifdef THRESHOLD")
+            out.append(f"{_INDENT}// Alarm while {trig.reading.label} is {word} THRESHOLD.")
+            if not is_integer(trig.reading):
+                out.append(f"{_INDENT}// NAN (sensor error) never alarms.")
+            out.append(f"{_INDENT}if ({var} {op} THRESHOLD) {{")
         for p, s in actuators:
             out += _indent(p.fill(s.alarm_on), 2)
         out.append(f"{_INDENT}}} else {{")

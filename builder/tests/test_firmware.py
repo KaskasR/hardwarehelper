@@ -117,7 +117,7 @@ def test_no_threshold_generates_calibration_mode_not_a_number():
     assert "#ifdef THRESHOLD" in fw.sketch and "#else" in fw.sketch
     assert "if (u2_moisture > THRESHOLD)" in fw.sketch
     assert "dry air" in fw.sketch  # the module's cited calibrate hint
-    assert len(fw.notes) == 1 and fw.notes[0].startswith("Calibrate first: No alarm threshold")
+    assert len(fw.notes) == 1 and fw.notes[0].startswith("Calibrate first: No alarm level")
 
 
 def test_spec_threshold_is_used_with_direction():
@@ -297,3 +297,70 @@ def test_fixture_sketches_unaffected_by_new_signals(fid):
         m.interface not in {"spi", "uart", "onewire"}
         for m in (MODULES[c.module_id] for c in _fixture_choices(fid))
     )
+
+
+# ---- design sweep regressions (on/off sensors, int readings, display indentation)
+
+
+def test_on_off_sensor_drives_alarm_without_threshold():
+    fw = _with_threshold([_choice("pir_motion_sensor"), _choice("active_buzzer")], None)
+    assert "if (u2_motion == HIGH) {" in fw.sketch
+    assert "#define THRESHOLD" not in fw.sketch and "CALIBRATION" not in fw.sketch
+    assert fw.notes[0].startswith("Alarm: BZ1 turns on while Motion (U2) reads 1 (HIGH)")
+
+
+def test_on_off_sensor_wins_over_calibration_but_not_over_a_usable_threshold():
+    choices = [_choice("sht31"), _choice("push_button"), _choice("led")]
+    fw = _with_threshold(choices, None)
+    assert "if (sw1_pressed == HIGH) {" in fw.sketch
+    fw = _with_threshold(choices, _thr(30, "C"))
+    assert "if (u2_temperature > THRESHOLD) {" in fw.sketch
+    fw = _with_threshold(choices, _thr(30, "raw"))  # no reading in raw: button, say why
+    assert "if (sw1_pressed == HIGH) {" in fw.sketch and "unit (raw)" in fw.notes[0]
+
+
+def test_unnamed_threshold_picks_the_reading_in_its_unit():
+    choices = [_choice("sht31"), _choice("photoresistor_module"), _choice("relay_module")]
+    fw = _with_threshold(choices, _thr(500, "raw"))
+    assert "if (u3_light > THRESHOLD) {" in fw.sketch
+
+
+def test_int_readings_print_in_decimal_and_skip_nan_comment():
+    choices = [_choice("capacitive_soil_moisture"), _choice("ssd1306_oled"), _choice("led")]
+    fw = _with_threshold(choices, _thr(500, "raw"))
+    assert "int u2_moisture = analogRead(U2_AOUT_PIN);" in fw.sketch
+    assert "Serial.print(u2_moisture, DEC);" in fw.sketch  # print(int, 0) prints a raw byte
+    assert "u3_display.print(u2_moisture, DEC);" in fw.sketch
+    assert "NAN" not in fw.sketch
+    fw = _with_threshold([_choice("sht31"), _choice("led")], _thr(30, "C"))
+    assert "float u2_temperature" in fw.sketch and "NAN (sensor error)" in fw.sketch
+
+
+def test_display_block_is_indented_inside_its_if():
+    _, _, fw = _design([_choice("ssd1306_oled"), _choice("sht31")])
+    lines = fw.sketch.splitlines()
+    i = lines.index("  if (u2_ok) {")
+    assert lines[i + 1] == "    u2_display.clearDisplay();"
+    assert "    u2_display.display();" in lines and "  }" in lines[i:]
+
+
+def test_notes_agree_with_several_actuators():
+    fw = _with_threshold([_choice("sht31"), _choice("led"), _choice("led")], _thr(30, "C"))
+    assert fw.notes[0].startswith("Alarm: D1, D2 turn on while")
+
+
+def test_out_of_pins_leaves_a_todo_instead_of_raising():
+    from builder import core
+
+    choices = [_choice("push_button", role=f"button {i}") for i in range(30)]
+    state = ProjectState(project_id="p", prompt="x")
+    state = apply_result(state, "ideator", {"part_choices": choices})
+    state = apply_result(state, core.TEAM, core.run(state, []))
+    sketch = state.builder.firmware.sketch
+    assert "// TODO: SW13 (push_button) pin(s) SIG not wired" in sketch
+    assert "sw12_pressed" in sketch and "sw13_pressed" not in sketch
+    from reviewer.checks import module_pins_wired
+
+    issues = module_pins_wired(state)
+    assert issues and issues[0].ref == "SW13"
+    assert issues[0].message.startswith("Not enough free Arduino Uno R3 pins for SW13")

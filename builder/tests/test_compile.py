@@ -58,3 +58,12 @@ def test_missing_cli_is_not_run():
     assert out.compile_status == "not_run"
     assert "not found" in out.compiler_output
     assert fw.compile_status == "not_run" and fw.compiler_output == ""
+
+
+def test_default_timeout_is_below_the_concierge_wait():
+    import inspect
+
+    from builder.compile import COMPILE_TIMEOUT_S, compile_firmware
+
+    assert inspect.signature(compile_firmware).parameters["timeout"].default == COMPILE_TIMEOUT_S
+    assert COMPILE_TIMEOUT_S < 240  # concierge/remote.py TIMEOUTS["builder"]
