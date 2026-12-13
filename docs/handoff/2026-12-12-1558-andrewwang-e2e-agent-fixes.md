@@ -1,5 +1,5 @@
 # Builder/Reviewer agents always reply, even when they fail; end-to-end check in agents mode
-2026-12-12 · Andrewwang1003 (with Claude Code) · andrewwang/e2e-agent-fixes · PR #<n>
+2026-12-12 · Andrewwang1003 (with Claude Code) · andrewwang/e2e-agent-fixes
 
 **Changed:**
 - `builder/agent.py`: new `handle_task_safely()`. If anything fails (bad payload, or
